@@ -20,6 +20,10 @@ yang perlu dijawab tim.
 | [`uji-ketahanan-kas`](skills/uji-ketahanan-kas/SKILL.md) | **Stress test kas**: skenario penjualan turun, bahan naik, piutang molor, pemasok, bunga, gabungan; bulan kas di bawah minimum, plafon kredit, kovenan DSCR/ICR, uji balik | data bulanan (Excel) + skenario (opsional) |
 | [`kondisi-ekonomi-daerah`](skills/kondisi-ekonomi-daerah/SKILL.md) | **Forecast risiko ekonomi daerah**: PDRB, inflasi, UMP/UMK, suku bunga, kurs (World Bank API / CSV daerah / opsional BPS) → paparan ke keuangan perusahaan & skenario stress test kas | data daerah (CSV/JSON) / makro + `rasio.json`/`laporan.json` |
 | [`efisiensi-sdm-departemen`](skills/efisiensi-sdm-departemen/SKILL.md) | **Rp per karyawan & KPI budgeting departemen**: menanyakan struktur organisasi & jumlah karyawan → produktivitas/beban Rp per orang & rekomendasi KPI serta arah budgeting tiap departemen | struktur organisasi & headcount (CSV/CLI) + `rasio.json`/`laporan.json` |
+| [`bedah-modal-kerja`](skills/bedah-modal-kerja/SKILL.md) | **Aging piutang, stok mati, & simulasi kas cair**: membedah tunggakan per pelanggan, risiko konsentrasi Top 5, klasifikasi stok ABC & umur `>120 hari`, serta simulasi Rp kas cair | CSV/Excel aging piutang & umur stok + opsional `rasio.json`/`laporan.json` |
+| [`profitabilitas-produk-pelanggan`](skills/profitabilitas-produk-pelanggan/SKILL.md) | **Pareto 80/20 & kebocoran margin**: *price waterfall* bruto ke laba kotor, matriks 4 kuadran produk/pelanggan, kebocoran diskon/retur, & simulasi naik harga vs potong diskon | CSV/Excel penjualan & HPP |
+| [`cek-risiko-pajak-sp2dk`](skills/cek-risiko-pajak-sp2dk/SKILL.md) | **Pra-audit risiko pajak & SP2DK**: menghitung ETR vs 22%, CTTOR, uji batas DER 4:1 (PMK 169/2015), margin sektor, serta ekualisasi omzet LK vs SPT PPN | `rasio.json`/`laporan.json` + opsional omzet SPT PPN |
+| [`rkap-dan-budget-tahunan`](skills/rkap-dan-budget-tahunan/SKILL.md) | **RKAP & budget 12 bulan**: proyeksi 3 skenario (Konservatif/Moderat/Agresif), pagu HPP & opex bulanan, serta ekspor CSV target 12 bulan siap sheet `Target` | `rasio.json`/`laporan.json` + asumsi pertumbuhan |
 
 Prinsipnya: **angka dihitung skrip Python yang deterministik; AI hanya menulis narasi.** Jika neraca tidak seimbang,
 skrip berhenti dan tidak menghitung apa pun. Bagian yang tidak bisa dijawab dari data yang ada ditandai
@@ -113,13 +117,20 @@ python skills/data-emiten/scripts/ringkas_emiten.py hasil/emiten.json --rasio ha
 
 Panduan lengkap: [`panduan-data-sendiri.md`](skills/baca-laporan-keuangan/references/panduan-data-sendiri.md).
 
-Punya **CSV atau Excel format bebas** (ekspor akuntansi/ERP, multi-file CSV, atau format panjang/tidy)? Konversi dulu secara deterministik ke format standar:
+Punya **CSV atau Excel format bebas** (ekspor akuntansi/ERP seperti **Accurate Online**, **Mekari Jurnal**, **Zahir**, multi-file CSV, atau format panjang/tidy)? Konversi dulu secara deterministik ke format standar:
 
 ```
-python tools/konversi_data.py laporan-bebas.xlsx --out lk.json
+python tools/konversi_data.py laporan-bebas.xlsx --preset auto --out lk.json
+python tools/konversi_data.py ekspor-accurate.xlsx --preset accurate --out lk.json
 python tools/konversi_data.py neraca.csv labarugi.csv aruskas.csv --out lk.json
 python tools/konversi_data.py ekspor-bulanan.csv --jenis bulanan --out paket.xlsx
 python tools/konversi_data.py laporan-bebas.xlsx --tulis-pemetaan pemetaan.json   # jika ada akun khusus
+```
+
+Untuk membawa hasil rapat ke **slide PowerPoint (`.pptx`) siap edit**:
+
+```
+python tools/ekspor_pptx.py --rasio hasil/rasio.json --gejala hasil/gejala.json --modal-kerja hasil/modal-kerja.json --out hasil/paket-direksi.pptx
 ```
 
 | Punya data | Template | Samarkan (jalankan sendiri, tanpa AI) | Skill |

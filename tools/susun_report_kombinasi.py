@@ -366,6 +366,60 @@ def susun_markdown(bahan: dict[str, Any], ringkas: dict[str, Any], judul: str, c
         ks = bahan["kesiapan"]
         L += ["", "## 7. Kesiapan Data & Sistem", "", f"Level **{ks['level']} dari 4** ({ks['nama_level']}) - skor {_idn(ks['skor_rata_rata'], 2)}."]
 
+    if bahan.get("modal_kerja"):
+        mk = bahan["modal_kerja"]
+        ar = mk.get("piutang")
+        inv = mk.get("persediaan")
+        sim = mk.get("simulasi_kas") or {}
+        mk_scale = _skala_ke_juta((mk.get("meta") or {}).get("satuan", "juta"))
+        mk_sam = bool((mk.get("meta") or {}).get("samaran")) or sam
+        L += [
+            "",
+            f"## 8. Bedah Modal Kerja ({mk.get('status_umum', '-')})",
+            "",
+            f"- Potensi kas cair operasional: **{fmt_uang((sim.get('total_kas_konservatif') or 0) * mk_scale, mk_sam)}** (konservatif) s.d. **{fmt_uang((sim.get('total_kas_target') or 0) * mk_scale, mk_sam)}** (target).",
+        ]
+        if ar:
+            L.append(f"- Piutang lewat >60 hari: **{ar['lewat_60_pct']}%** ({fmt_uang(ar['lewat_60_nilai'] * mk_scale, mk_sam)}) | Top 5 pelanggan: **{ar['konsentrasi']['top5_pct']}%**.")
+        if inv:
+            u = inv["umur"]["mati_lebih_120"]
+            L.append(f"- Stok mati (>120 hari): **{u['porsi_pct']}%** ({fmt_uang(u['nilai'] * mk_scale, mk_sam)}) dari {inv['jumlah_sku']} SKU.")
+
+    if bahan.get("profitabilitas"):
+        pr = bahan["profitabilitas"]
+        w = pr.get("waterfall") or {}
+        p_scale = _skala_ke_juta((pr.get("meta") or {}).get("satuan", "juta"))
+        p_sam = bool((pr.get("meta") or {}).get("samaran")) or sam
+        L += [
+            "",
+            f"## 9. Profitabilitas Produk & Pelanggan ({pr.get('status', '-')})",
+            "",
+            f"- Margin kotor gabungan **{w.get('margin_kotor_pct', '-')}%** | kebocoran diskon+retur **{w.get('total_kebocoran_pct', '-')}%** dari omzet bruto.",
+            f"- Pareto 80/20: **{pr['produk']['pareto_80_jumlah']} dari {pr['produk']['jumlah']} produk** menyumbang 80% laba kotor; potensi tambahan laba simulasi **{fmt_uang((pr['simulasi'].get('total_gabungan') or 0) * p_scale, p_sam)}**.",
+        ]
+
+    if bahan.get("risiko_pajak"):
+        pj = bahan["risiko_pajak"]
+        rr = pj.get("ringkasan_rasio") or {}
+        L += [
+            "",
+            f"## 10. Pra-Audit Risiko Pajak & SP2DK (Risiko: {pj.get('tingkat_risiko', '-')})",
+            "",
+            f"- ETR: **{rr.get('etr_pct') if rr.get('etr_pct') is not None else 'PERLU DATA'}%** | CTTOR: **{rr.get('cttor_pct') if rr.get('cttor_pct') is not None else '-'}%** | DER PMK 169: **{rr.get('der_pmk169') if rr.get('der_pmk169') is not None else '-'}x**.",
+        ]
+
+    if bahan.get("rkap"):
+        rk = bahan["rkap"]
+        mod = (rk.get("skenario") or [{}])[1 if len(rk.get("skenario") or []) > 1 else 0]
+        r_scale = _skala_ke_juta((rk.get("meta") or {}).get("satuan", "juta"))
+        r_sam = bool((rk.get("meta") or {}).get("samaran")) or sam
+        L += [
+            "",
+            f"## 11. RKAP & Budget Tahun {rk['meta'].get('tahun_target', '-')}",
+            "",
+            f"- Target Skenario **{mod.get('nama', 'Moderat')}**: Pendapatan **{fmt_uang((mod.get('pendapatan') or 0) * r_scale, r_sam)}** (+{mod.get('tumbuh_pendapatan_pct', '-')}%), Laba Bersih **{fmt_uang((mod.get('laba_bersih') or 0) * r_scale, r_sam)}**.",
+        ]
+
     L += ["", "---", "", "Disusun dengan TQ Board Insight | totalquality.co.id"]
     return "\n".join(L)
 
@@ -526,12 +580,94 @@ def susun_html(bahan: dict[str, Any], ringkas: dict[str, Any], judul: str, catat
             f'<p>{_esc(ks["deskripsi_level"])}</p></section>'
         )
 
+    # 8. Bedah Modal Kerja
+    if bahan.get("modal_kerja"):
+        mk = bahan["modal_kerja"]
+        ar = mk.get("piutang")
+        inv = mk.get("persediaan")
+        sim = mk.get("simulasi_kas") or {}
+        mk_scale = _skala_ke_juta((mk.get("meta") or {}).get("satuan", "juta"))
+        mk_sam = bool((mk.get("meta") or {}).get("samaran")) or sam
+        r_mk = []
+        if ar:
+            r_mk.append(
+                f'<tr><td>Piutang lewat &gt;60 hari</td><td class="num">{_esc(fmt_uang(ar["lewat_60_nilai"] * mk_scale, mk_sam))} ({ar["lewat_60_pct"]}%)</td>'
+                f'<td>{_status_badge(ar["status"].upper())}</td><td>Top 5 pelanggan: {ar["konsentrasi"]["top5_pct"]}%</td></tr>'
+            )
+        if inv:
+            u = inv["umur"]["mati_lebih_120"]
+            r_mk.append(
+                f'<tr><td>Stok mati (&gt;120 hari)</td><td class="num">{_esc(fmt_uang(u["nilai"] * mk_scale, mk_sam))} ({u["porsi_pct"]}%)</td>'
+                f'<td>{_status_badge(inv["status"].upper())}</td><td>{inv["jumlah_sku"]} SKU total</td></tr>'
+            )
+        r_mk.append(
+            f'<tr><td><strong>Potensi Kas Cair</strong></td><td class="num"><strong>{_esc(fmt_uang((sim.get("total_kas_konservatif") or 0) * mk_scale, mk_sam))} - {_esc(fmt_uang((sim.get("total_kas_target") or 0) * mk_scale, mk_sam))}</strong></td>'
+            f'<td>{_status_badge(mk.get("status_umum", "-").upper())}</td><td>Penagihan &gt;60 hr + likuidasi stok mati</td></tr>'
+        )
+        sec_html.append(
+            '<section class="panel"><h2>8. Bedah Modal Kerja (Piutang &amp; Stok Mati)</h2>'
+            '<table><thead><tr><th>Komponen</th><th class="num">Nilai</th><th>Status</th><th>Keterangan</th></tr></thead>'
+            f'<tbody>{"".join(r_mk)}</tbody></table></section>'
+        )
+
+    # 9. Profitabilitas Produk & Pelanggan
+    if bahan.get("profitabilitas"):
+        pr = bahan["profitabilitas"]
+        w = pr.get("waterfall") or {}
+        p_scale = _skala_ke_juta((pr.get("meta") or {}).get("satuan", "juta"))
+        p_sam = bool((pr.get("meta") or {}).get("samaran")) or sam
+        r_pr = "".join(
+            f'<tr><td>{_esc(it["nama"])}</td><td class="num">{_esc(fmt_uang(it["omzet_neto"] * p_scale, p_sam))}</td>'
+            f'<td class="num">{it["kebocoran_pct"]}%</td><td class="num">{it["margin_kotor_pct"]}%</td><td>{_esc(it["kuadran"])}</td></tr>'
+            for it in (pr.get("produk", {}).get("peringkat_laba") or [])[:6]
+        )
+        sec_html.append(
+            f'<section class="panel"><h2>9. Profitabilitas Produk &amp; Kebocoran Margin ({_esc(pr.get("status", "-"))})</h2>'
+            f'<p>Margin kotor <strong>{w.get("margin_kotor_pct", "-")}%</strong> | Kebocoran diskon &amp; retur <strong>{w.get("total_kebocoran_pct", "-")}%</strong> dari omzet bruto | '
+            f'Potensi tambahan laba simulasi <strong>{_esc(fmt_uang((pr.get("simulasi", {}).get("total_gabungan") or 0) * p_scale, p_sam))}</strong>.</p>'
+            '<table><thead><tr><th>Produk</th><th class="num">Omzet Neto</th><th class="num">Diskon+Retur</th><th class="num">Margin</th><th>Kuadran</th></tr></thead>'
+            f'<tbody>{r_pr}</tbody></table></section>'
+        )
+
+    # 10. Pra-Audit Risiko Pajak & SP2DK
+    if bahan.get("risiko_pajak"):
+        pj = bahan["risiko_pajak"]
+        r_pj = "".join(
+            f'<tr><td>{_esc(t["indikator"])}</td><td class="num">{_esc(t["nilai"])}</td>'
+            f'<td>{_status_badge(t["status"].upper())}</td><td>{_esc(t["catatan"])}</td></tr>'
+            for t in (pj.get("temuan") or [])
+        )
+        sec_html.append(
+            f'<section class="panel"><h2>10. Pra-Audit Risiko Pajak &amp; SP2DK (Risiko: {_esc(pj.get("tingkat_risiko", "-"))})</h2>'
+            '<table><thead><tr><th>Indikator</th><th class="num">Nilai</th><th>Status</th><th>Catatan</th></tr></thead>'
+            f'<tbody>{r_pj}</tbody></table></section>'
+        )
+
+    # 11. RKAP & Budget Tahunan
+    if bahan.get("rkap"):
+        rk = bahan["rkap"]
+        r_scale = _skala_ke_juta((rk.get("meta") or {}).get("satuan", "juta"))
+        r_sam = bool((rk.get("meta") or {}).get("samaran")) or sam
+        r_rk = "".join(
+            f'<tr><td><strong>{_esc(s["nama"])}</strong></td><td class="num">{_esc(fmt_uang(s["pendapatan"] * r_scale, r_sam))} (+{s["tumbuh_pendapatan_pct"]}%)</td>'
+            f'<td class="num">{_esc(fmt_uang(s["laba_kotor"] * r_scale, r_sam))} ({s["margin_kotor_pct"]}%)</td>'
+            f'<td class="num">{_esc(fmt_uang(s["laba_bersih"] * r_scale, r_sam))} ({s["margin_bersih_pct"]}%)</td>'
+            f'<td class="num">{_esc(fmt_uang(s["arus_kas_operasi"] * r_scale, r_sam))}</td></tr>'
+            for s in (rk.get("skenario") or [])
+        )
+        sec_html.append(
+            f'<section class="panel"><h2>11. RKAP &amp; Budget Tahun {_esc(rk["meta"].get("tahun_target", "-"))}</h2>'
+            '<table><thead><tr><th>Skenario</th><th class="num">Pendapatan</th><th class="num">Laba Kotor</th><th class="num">Laba Bersih</th><th class="num">Arus Kas Ops</th></tr></thead>'
+            f'<tbody>{r_rk}</tbody></table></section>'
+        )
+
     kelengkapan_pills = "".join(
         f'<span class="pill {"on" if bahan.get(k) else "off"}">{_esc(lbl)}: {"Tersedia" if bahan.get(k) else "Tidak disertakan"}</span>'
         for k, lbl in (
             ("keuangan", "Laporan Keuangan"), ("gejala", "Red Flag"), ("emiten", "Benchmark Tbk"),
             ("ekonomi", "Ekonomi Daerah"), ("sdm", "SDM & Budgeting"), ("uji_kas", "Uji Ketahanan Kas"),
-            ("kesiapan", "Kesiapan Data"),
+            ("modal_kerja", "Bedah Modal Kerja"), ("profitabilitas", "Profitabilitas"),
+            ("risiko_pajak", "Risiko Pajak"), ("rkap", "RKAP"), ("kesiapan", "Kesiapan Data"),
         )
     )
 
@@ -614,10 +750,15 @@ def main(argv=None) -> int:
     ap.add_argument("--ekonomi", type=Path, help="risiko-ekonomi.json (analisa_risiko_ekonomi.py --out-json)")
     ap.add_argument("--sdm", type=Path, help="sdm-budget.json (analisa_sdm_budget.py --out-json)")
     ap.add_argument("--uji-kas", type=Path, help="uji-kas.json (uji_ketahanan_kas.py --out-json)")
+    ap.add_argument("--modal-kerja", type=Path, help="modal-kerja.json (bedah_modal_kerja.py --out-json)")
+    ap.add_argument("--profitabilitas", type=Path, help="profitabilitas.json (analisa_profitabilitas.py --out-json)")
+    ap.add_argument("--risiko-pajak", type=Path, help="risiko-pajak.json (cek_risiko_pajak.py --out-json)")
+    ap.add_argument("--rkap", type=Path, help="rkap.json (susun_rkap.py --out-json)")
     ap.add_argument("--judul", default="Paket Laporan Kombinasi Direksi", help="Judul laporan")
     ap.add_argument("--catatan", default="", help="Ringkasan eksekutif kustom")
     ap.add_argument("--out", type=Path, required=True, help="Berkas HTML keluaran")
     ap.add_argument("--out-md", type=Path, help="Opsional berkas Markdown keluaran")
+    ap.add_argument("--out-pptx", type=Path, help="Opsional berkas PowerPoint (.pptx) keluaran")
     ap.add_argument("--diam", action="store_true")
     a = ap.parse_args(argv)
 
@@ -635,6 +776,10 @@ def main(argv=None) -> int:
             "ekonomi": _muat_json(a.ekonomi),
             "sdm": _muat_json(a.sdm),
             "uji_kas": _muat_json(a.uji_kas),
+            "modal_kerja": _muat_json(a.modal_kerja),
+            "profitabilitas": _muat_json(a.profitabilitas),
+            "risiko_pajak": _muat_json(a.risiko_pajak),
+            "rkap": _muat_json(a.rkap),
         }
     except (FileNotFoundError, json.JSONDecodeError) as e:
         print(f"GAGAL: {e}", file=sys.stderr)
@@ -649,8 +794,16 @@ def main(argv=None) -> int:
         a.out_md.parent.mkdir(parents=True, exist_ok=True)
         a.out_md.write_text(susun_markdown(bahan, ringkas, a.judul, a.catatan), encoding="utf-8")
 
+    if a.out_pptx:
+        tools_dir = Path(__file__).resolve().parent
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        from ekspor_pptx import susun_pptx  # noqa: E402
+        susun_pptx(bahan, ringkas, a.out_pptx, judul=a.judul, catatan=a.catatan)
+
     if not a.diam:
-        print(f"Report kombinasi ditulis ke {a.out}" + (f" dan {a.out_md}" if a.out_md else ""))
+        ekstra = [str(p) for p in (a.out_md, a.out_pptx) if p]
+        print(f"Report kombinasi ditulis ke {a.out}" + (f" + {', '.join(ekstra)}" if ekstra else ""))
     return 0
 
 

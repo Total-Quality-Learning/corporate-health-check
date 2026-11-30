@@ -292,8 +292,12 @@
     <button data-tab="ekonomi">4. Ekonomi Daerah</button>
     <button data-tab="emiten">5. Benchmark Emiten IDX</button>
     <button data-tab="sdm">6. Efisiensi SDM &amp; Budget</button>
-    <button data-tab="kombinasi">7. Report Kombinasi</button>
-    <button data-tab="panduan">8. Kirim ke AI Web &amp; Template</button>
+    <button data-tab="modalkerja">7. Bedah Modal Kerja</button>
+    <button data-tab="profitabilitas">8. Profitabilitas Produk</button>
+    <button data-tab="pajak">9. Risiko Pajak (SP2DK)</button>
+    <button data-tab="rkap">10. RKAP &amp; Budget</button>
+    <button data-tab="kombinasi">11. Report Kombinasi &amp; PPTX</button>
+    <button data-tab="panduan">12. Kirim ke AI Web &amp; Template</button>
   </nav>
 
   <!-- TAB 1: LAPORAN ANALISA BULANAN -->
@@ -323,6 +327,14 @@
               <label class="check-box">
                 <input type="checkbox" id="b-konversi">
                 <span><strong>Konversi otomatis CSV / Excel format bebas</strong></span>
+              </label>
+              <label class="field">Preset Software Akuntansi
+                <select id="b-preset">
+                  <option value="auto">Otomatis (deteksi Accurate / Jurnal / Zahir)</option>
+                  <option value="accurate">Accurate Online</option>
+                  <option value="jurnal">Mekari Jurnal</option>
+                  <option value="zahir">Zahir Accounting</option>
+                </select>
               </label>
               <label class="field">Nama Perusahaan (opsional)
                 <input type="text" id="b-perusahaan" placeholder="PT Contoh Nusantara">
@@ -385,6 +397,14 @@
               <label class="check-box">
                 <input type="checkbox" id="t-konversi">
                 <span><strong>Konversi otomatis CSV / Excel format bebas</strong></span>
+              </label>
+              <label class="field">Preset Software Akuntansi
+                <select id="t-preset">
+                  <option value="auto">Otomatis (deteksi Accurate / Jurnal / Zahir)</option>
+                  <option value="accurate">Accurate Online</option>
+                  <option value="jurnal">Mekari Jurnal</option>
+                  <option value="zahir">Zahir Accounting</option>
+                </select>
               </label>
               <label class="check-box" id="t-tb-wrap">
                 <input type="checkbox" id="t-tb">
@@ -663,12 +683,166 @@ Keuangan &amp; Umum: 22</textarea>
     </div>
   </section>
 
-  <!-- TAB 7: REPORT KOMBINASI -->
+  <!-- TAB 7: BEDAH MODAL KERJA -->
+  <section id="tab-modalkerja" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Bedah Modal Kerja (Piutang &amp; Stok Mati)</h2>
+        <p class="muted">Membedah aging piutang per pelanggan, risiko konsentrasi Top 5, umur stok &amp; klasifikasi ABC, serta simulasi potensi rupiah kas cair.</p>
+        <div id="mk-rasio-status" class="alert alert-warn" style="display:none"></div>
+        <label class="check-box">
+          <input type="checkbox" id="mk-contoh" checked onchange="toggleMkSumber()">
+          <span><strong>Pakai data contoh template</strong> (aging piutang &amp; umur stok fiktif siap uji)</span>
+        </label>
+        <div id="mk-upload-wrap" style="display:none">
+          <label class="field">File Aging Piutang Pelanggan (.csv / .xlsx, opsional)
+            <input type="file" id="mk-piutang-file" accept=".csv,.tsv,.xlsx,.xlsm">
+          </label>
+          <label class="field">File Umur Persediaan / Stok (.csv / .xlsx, opsional)
+            <input type="file" id="mk-stok-file" accept=".csv,.tsv,.xlsx,.xlsm">
+          </label>
+        </div>
+        <div class="row-2">
+          <label class="field">Target Turun DSO (hari)
+            <input type="number" id="mk-dso" value="15" min="0" step="1">
+          </label>
+          <label class="field">Target Turun DIO (hari)
+            <input type="number" id="mk-dio" value="20" min="0" step="1">
+          </label>
+        </div>
+        <label class="field">Asumsi Diskon Likuidasi Stok Mati (%)
+          <input type="number" id="mk-diskon" value="25" min="0" max="90" step="5">
+        </label>
+        <button class="btn btn-primary" id="mk-run" onclick="jalankanModalKerja()">Bedah Modal Kerja &amp; Simulasi Kas Cair</button>
+      </div>
+      <div class="card" id="mk-result">
+        <h2>Hasil Bedah Modal Kerja</h2>
+        <p class="muted">Klik <strong>Bedah Modal Kerja &amp; Simulasi Kas Cair</strong> untuk melihat aging piutang, stok lambat/mati, dan estimasi kas yang bisa segera dicairkan.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 8: PROFITABILITAS PRODUK & PELANGGAN -->
+  <section id="tab-profitabilitas" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Profitabilitas Produk &amp; Pelanggan (Pareto 80/20)</h2>
+        <p class="muted">Membedah <em>price waterfall</em> (bruto ke laba kotor), kebocoran diskon/retur, matriks 4 kuadran produk &amp; pelanggan, serta simulasi naik harga vs potong diskon.</p>
+        <label class="check-box">
+          <input type="checkbox" id="pr-contoh" checked onchange="togglePrSumber()">
+          <span><strong>Pakai data contoh template</strong> (10 transaksi FMCG siap uji)</span>
+        </label>
+        <div id="pr-upload-wrap" style="display:none">
+          <label class="field">File Penjualan &amp; Margin (.csv / .xlsx)
+            <input type="file" id="pr-file" accept=".csv,.tsv,.xlsx,.xlsm">
+          </label>
+        </div>
+        <div class="row-2">
+          <label class="field">Simulasi Naik Harga (%)
+            <input type="number" id="pr-harga" value="3" step="0.5">
+          </label>
+          <label class="field">Simulasi Potong Diskon (%)
+            <input type="number" id="pr-diskon" value="25" step="5">
+          </label>
+        </div>
+        <button class="btn btn-primary" id="pr-run" onclick="jalankanProfitabilitas()">Analisa Profitabilitas &amp; Kebocoran Margin</button>
+      </div>
+      <div class="card" id="pr-result">
+        <h2>Hasil Profitabilitas Produk &amp; Pelanggan</h2>
+        <p class="muted">Klik tombol di kiri untuk melihat Price Waterfall, kurva Pareto 80/20, dan kuadran produk/pelanggan.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 9: PRA-AUDIT RISIKO PAJAK & SP2DK -->
+  <section id="tab-pajak" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Pra-Audit Risiko Pajak &amp; Sinyal SP2DK (RI)</h2>
+        <p class="muted">Menghitung ETR vs tarif PPh 22%, CTTOR, uji batas utang-modal DER 4:1 (PMK 169/2015), kewajaran margin sektor, &amp; ekualisasi SPT PPN. <em>Bukan nasihat pajak resmi.</em></p>
+        <div id="pj-rasio-status" class="alert alert-warn" style="display:none"></div>
+        <label class="field">Atau Gunakan Sample Case jika Tab 1/2 belum dijalankan
+          <select id="pj-case"></select>
+        </label>
+        <div class="row-2">
+          <label class="field">Sektor Usaha
+            <select id="pj-sektor">
+              <option value="manufaktur">Manufaktur</option>
+              <option value="perdagangan">Perdagangan / Distribusi</option>
+              <option value="jasa">Jasa</option>
+              <option value="umum" selected>Umum</option>
+            </select>
+          </label>
+          <label class="field">Tarif PPh Normal (%)
+            <input type="number" id="pj-tarif" value="22" step="1">
+          </label>
+        </div>
+        <div class="row-2">
+          <label class="field">Omzet SPT PPN Setahun (opsional)
+            <input type="number" id="pj-ppn" step="any" placeholder="satuan sama dgn LK">
+          </label>
+          <label class="field">Biaya Promosi &amp; Hiburan (opsional)
+            <input type="number" id="pj-promosi" step="any" placeholder="satuan sama dgn LK">
+          </label>
+        </div>
+        <button class="btn btn-primary" id="pj-run" onclick="jalankanRisikoPajak()">Cek Sinyal Risiko Pajak &amp; SP2DK</button>
+      </div>
+      <div class="card" id="pj-result">
+        <h2>Hasil Pra-Audit Risiko Pajak</h2>
+        <p class="muted">Pilih sektor atau isi data opsional SPT PPN lalu klik <strong>Cek Sinyal Risiko Pajak &amp; SP2DK</strong>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 10: RKAP & BUDGET TAHUNAN -->
+  <section id="tab-rkap" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Penyusunan RKAP &amp; Budget 12 Bulan</h2>
+        <p class="muted">Menyusun proyeksi Laba Rugi &amp; Arus Kas 3 skenario (Konservatif, Moderat, Agresif), pagu biaya bulanan, dan berkas CSV target 12 bulan siap salin ke sheet <code>Target</code>.</p>
+        <div id="rk-rasio-status" class="alert alert-warn" style="display:none"></div>
+        <label class="field">Atau Gunakan Sample Case jika Tab 1/2 belum dijalankan
+          <select id="rk-case"></select>
+        </label>
+        <div class="row-2">
+          <label class="field">Tahun Target (kosong = otomatis)
+            <input type="number" id="rk-tahun" placeholder="mis. 2026">
+          </label>
+          <label class="field">Tumbuh Konservatif (%)
+            <input type="number" id="rk-kon" value="3" step="0.5">
+          </label>
+        </div>
+        <div class="row-2">
+          <label class="field">Tumbuh Moderat (%)
+            <input type="number" id="rk-mod" value="10" step="0.5">
+          </label>
+          <label class="field">Tumbuh Agresif (%)
+            <input type="number" id="rk-agr" value="18" step="0.5">
+          </label>
+        </div>
+        <div class="row-2">
+          <label class="field">Perbaikan Margin Kotor (poin)
+            <input type="number" id="rk-hpp" value="0.5" step="0.1">
+          </label>
+          <label class="field">Efisiensi Beban Usaha (%)
+            <input type="number" id="rk-opex" value="3" step="0.5">
+          </label>
+        </div>
+        <button class="btn btn-primary" id="rk-run" onclick="jalankanRkap()">Susun RKAP 3 Skenario &amp; Target 12 Bulan</button>
+      </div>
+      <div class="card" id="rk-result">
+        <h2>Hasil RKAP &amp; Target 12 Bulan</h2>
+        <p class="muted">Klik <strong>Susun RKAP 3 Skenario &amp; Target 12 Bulan</strong> untuk menghasilkan proyeksi dan file <code>target-12bulan.csv</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 11: REPORT KOMBINASI & PPTX -->
   <section id="tab-kombinasi" class="panel">
     <div class="grid-2">
       <div class="card">
-        <h2>Generator Report Kombinasi Direksi</h2>
-        <p class="muted">Menggabungkan hasil modul yang telah Anda jalankan di sesi ini (Laporan Bulanan, LK &amp; Red Flag, Uji Kas, Risiko Ekonomi Daerah, Benchmark Emiten, &amp; SDM/Budgeting) menjadi 1 paket laporan HTML interaktif siap cetak PDF.</p>
+        <h2>Generator Report Kombinasi &amp; Slide PowerPoint (.pptx)</h2>
+        <p class="muted">Menggabungkan modul aktif (Bulanan, LK &amp; Red Flag, Stress Test Kas, Ekonomi Daerah, Emiten IDX, SDM/Budget, &amp; Bedah Modal Kerja) menjadi paket HTML/PDF, Markdown, dan <strong>slide PowerPoint (.pptx) siap edit</strong>.</p>
         <div id="komb-fitur-note" class="alert alert-warn" style="display:none"></div>
         <label class="field">Judul Paket Laporan Direksi
           <input type="text" id="komb-judul" value="Paket Keputusan Direksi Terintegrasi">
@@ -678,11 +852,11 @@ Keuangan &amp; Umum: 22</textarea>
         </label>
         <h3>Modul Tersedia dari Sesi Portal Ini</h3>
         <div id="komb-status-list" style="margin-bottom:12px;"></div>
-        <button class="btn btn-primary" id="komb-run" onclick="jalankanKombinasi()">Susun Report Kombinasi (HTML &amp; MD)</button>
+        <button class="btn btn-primary" id="komb-run" onclick="jalankanKombinasi()">Susun Report Kombinasi (HTML, MD, &amp; PPTX)</button>
       </div>
       <div class="card" id="komb-result">
         <h2>Pratinjau Report Kombinasi</h2>
-        <p class="muted">Jalankan minimal satu modul (misalnya Tab 2 atau Tab 1), tambahkan Tab 3/4/5/6 sesuai kebutuhan, lalu klik <strong>Susun Report Kombinasi</strong>.</p>
+        <p class="muted">Jalankan minimal satu modul (Tab 1 atau Tab 2), tambahkan modul lain sesuai kebutuhan, lalu klik <strong>Susun Report Kombinasi</strong>.</p>
       </div>
     </div>
   </section>
@@ -765,6 +939,10 @@ const STATE = {
     ekonomi: null,
     emiten: null,
     sdm: null,
+    modal_kerja: null,
+    profitabilitas: null,
+    risiko_pajak: null,
+    rkap: null,
     kombinasi: null,
   },
   skenarioMakroTerakhir: null,
@@ -827,6 +1005,7 @@ async function kumpulkanInput(prefix) {
   const berkas = await bacaFileBase64(prefix + "-file");
   const getEl = suf => document.getElementById(prefix + "-" + suf);
   const konvEl = getEl("konversi");
+  const presetEl = getEl("preset");
   const tbEl = getEl("tb");
   const akEl = getEl("ak");
   const perEl = getEl("perusahaan");
@@ -834,6 +1013,7 @@ async function kumpulkanInput(prefix) {
   return {
     ...berkas,
     konversi_bebas: konvEl ? konvEl.checked : false,
+    preset: presetEl ? presetEl.value : "auto",
     trial_balance: tbEl ? tbEl.checked : false,
     hitung_arus_kas: akEl ? akEl.checked : false,
     perusahaan: perEl ? perEl.value.trim() : "",
@@ -857,12 +1037,26 @@ const AI_MODUL_LIST = [
   ["ekonomi", "4. Risiko Ekonomi Daerah"],
   ["emiten", "5. Benchmark Emiten IDX"],
   ["sdm", "6. Efisiensi SDM & Budget"],
-  ["kombinasi", "7. Report Kombinasi Terintegrasi"],
+  ["modal_kerja", "7. Bedah Modal Kerja (Piutang & Stok)"],
+  ["profitabilitas", "8. Profitabilitas Produk & Pelanggan"],
+  ["risiko_pajak", "9. Pra-Audit Risiko Pajak (SP2DK)"],
+  ["rkap", "10. RKAP & Budget Tahunan"],
+  ["kombinasi", "11. Report Kombinasi Terintegrasi"],
 ];
+
+function toggleMkSumber() {
+  const pakai = document.getElementById("mk-contoh").checked;
+  document.getElementById("mk-upload-wrap").style.display = pakai ? "none" : "block";
+}
+
+function togglePrSumber() {
+  const pakai = document.getElementById("pr-contoh").checked;
+  document.getElementById("pr-upload-wrap").style.display = pakai ? "none" : "block";
+}
 
 function perbaruiStatusModul() {
   const src = sumberRasioAktif();
-  ["e-rasio-status", "em-rasio-status", "sdm-rasio-status"].forEach(id => {
+  ["e-rasio-status", "em-rasio-status", "sdm-rasio-status", "mk-rasio-status", "pj-rasio-status", "rk-rasio-status"].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     if (src) {
@@ -886,6 +1080,10 @@ function perbaruiStatusModul() {
       ["ekonomi", "4. Risiko Ekonomi Daerah"],
       ["emiten", "5. Benchmark Emiten IDX"],
       ["sdm", "6. Efisiensi SDM & Budget"],
+      ["modal_kerja", "7. Bedah Modal Kerja"],
+      ["profitabilitas", "8. Profitabilitas Produk"],
+      ["risiko_pajak", "9. Risiko Pajak (SP2DK)"],
+      ["rkap", "10. RKAP & Budget"],
     ];
     listEl.innerHTML = labelMap.map(([k, lbl]) => {
       const ada = Boolean(STATE.jobs[k]);
@@ -1510,6 +1708,194 @@ async function jalankanSdm() {
   }
 }
 
+async function jalankanModalKerja() {
+  const btn = document.getElementById("mk-run");
+  const out = document.getElementById("mk-result");
+  btn.disabled = true;
+  out.innerHTML = '<h2>Hasil Bedah Modal Kerja</h2><p class="muted">Menghitung aging piutang, klasifikasi stok ABC, dan simulasi kas cair...</p>';
+  try {
+    const pakaiContoh = document.getElementById("mk-contoh").checked;
+    let payload = {
+      pakai_contoh: pakaiContoh,
+      target_dso_turun: Number(document.getElementById("mk-dso").value || 0),
+      target_dio_turun: Number(document.getElementById("mk-dio").value || 0),
+      diskon_stok_pct: Number(document.getElementById("mk-diskon").value || 25),
+      ...(sumberRasioAktif() || {}),
+    };
+    if (!pakaiContoh) {
+      const pf = document.getElementById("mk-piutang-file");
+      const sf = document.getElementById("mk-stok-file");
+      if (pf.files && pf.files[0]) {
+        const f = await bacaFileBase64("mk-piutang-file");
+        payload.piutang_name = f.file_name;
+        payload.piutang_b64 = f.file_b64;
+      }
+      if (sf.files && sf.files[0]) {
+        const f = await bacaFileBase64("mk-stok-file");
+        payload.stok_name = f.file_name;
+        payload.stok_b64 = f.file_b64;
+      }
+    }
+    const data = await postApi("/api/modal-kerja", payload);
+    STATE.jobs.modal_kerja = { job_id: data.job_id, file: "modal-kerja.json" };
+    perbaruiStatusModul();
+    const d = data.data || {};
+    const ar = d.piutang;
+    const inv = d.persediaan;
+    const sim = d.simulasi_kas || {};
+    const fmtN = v => v == null ? "-" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 1 });
+    out.innerHTML = `
+      <div class="head-row">
+        <h2>Bedah Modal Kerja: ${esc(d.meta?.perusahaan || "Perusahaan")}</h2>
+        ${tagStatus(d.status_umum || "-")}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box"><div class="lbl">Piutang &gt;60 Hari</div><div class="val">${ar ? (ar.lewat_60_pct + "% (" + fmtN(ar.lewat_60_nilai) + ")") : "PERLU DATA"}</div></div>
+        <div class="kpi-box"><div class="lbl">Stok Mati &gt;120 Hari</div><div class="val">${inv ? (inv.umur.mati_lebih_120.porsi_pct + "% (" + fmtN(inv.umur.mati_lebih_120.nilai) + ")") : "PERLU DATA"}</div></div>
+        <div class="kpi-box"><div class="lbl">Potensi Kas Cair (Target)</div><div class="val">${fmtN(sim.total_kas_target)} ${esc(d.meta?.satuan || "")}</div></div>
+      </div>
+      ${renderAiQuickBar(["modal_kerja"], "Bedah Modal Kerja (Piutang & Stok)")}
+      ${renderDownloadBar(data.job_id, data.files)}
+      <pre class="md-view">${esc(data.md)}</pre>
+    `;
+  } catch (err) {
+    out.innerHTML = `<h2>Proses Gagal</h2><div class="alert alert-err">${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function jalankanProfitabilitas() {
+  const btn = document.getElementById("pr-run");
+  const out = document.getElementById("pr-result");
+  btn.disabled = true;
+  out.innerHTML = '<h2>Hasil Profitabilitas Produk &amp; Pelanggan</h2><p class="muted">Menghitung Price Waterfall, Pareto 80/20, dan kuadran...</p>';
+  try {
+    const pakaiContoh = document.getElementById("pr-contoh").checked;
+    let payload = {
+      pakai_contoh: pakaiContoh,
+      naik_harga_pct: Number(document.getElementById("pr-harga").value || 3),
+      potong_diskon_pct: Number(document.getElementById("pr-diskon").value || 25),
+    };
+    if (!pakaiContoh) {
+      const f = await bacaFileBase64("pr-file");
+      payload = { ...payload, ...f };
+    }
+    const data = await postApi("/api/profitabilitas", payload);
+    STATE.jobs.profitabilitas = { job_id: data.job_id, file: "profitabilitas.json" };
+    perbaruiStatusModul();
+    const d = data.data || {};
+    const w = d.waterfall || {};
+    out.innerHTML = `
+      <div class="head-row">
+        <h2>Profitabilitas Produk &amp; Pelanggan</h2>
+        ${tagStatus(d.status || "-")}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box"><div class="lbl">Margin Kotor</div><div class="val">${esc(w.margin_kotor_pct ?? "-")}%</div></div>
+        <div class="kpi-box"><div class="lbl">Kebocoran Diskon+Retur</div><div class="val">${esc(w.total_kebocoran_pct ?? "-")}%</div></div>
+        <div class="kpi-box"><div class="lbl">Pareto 80% Produk</div><div class="val">${esc(d.produk?.pareto_80_jumlah ?? "-")} / ${esc(d.produk?.jumlah ?? "-")}</div></div>
+      </div>
+      ${renderAiQuickBar(["profitabilitas"], "Profitabilitas Produk & Pelanggan")}
+      ${renderDownloadBar(data.job_id, data.files)}
+      <pre class="md-view">${esc(data.md)}</pre>
+    `;
+  } catch (err) {
+    out.innerHTML = `<h2>Proses Gagal</h2><div class="alert alert-err">${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function jalankanRisikoPajak() {
+  const btn = document.getElementById("pj-run");
+  const out = document.getElementById("pj-result");
+  btn.disabled = true;
+  out.innerHTML = '<h2>Hasil Pra-Audit Risiko Pajak</h2><p class="muted">Menghitung ETR, CTTOR, DER 4:1 PMK 169, dan ekualisasi PPN...</p>';
+  try {
+    const numOrNull = id => {
+      const v = document.getElementById(id).value.trim();
+      return v === "" ? null : Number(v);
+    };
+    const src = sumberRasioAktif() || { sample_case: document.getElementById("pj-case").value };
+    const data = await postApi("/api/risiko-pajak", {
+      ...src,
+      sektor: document.getElementById("pj-sektor").value,
+      tarif_pph_pct: Number(document.getElementById("pj-tarif").value || 22),
+      omzet_spt_ppn: numOrNull("pj-ppn"),
+      biaya_promosi_hiburan: numOrNull("pj-promosi"),
+    });
+    STATE.jobs.risiko_pajak = { job_id: data.job_id, file: "risiko-pajak.json" };
+    perbaruiStatusModul();
+    const d = data.data || {};
+    const rr = d.ringkasan_rasio || {};
+    out.innerHTML = `
+      <div class="head-row">
+        <h2>Risiko Pajak &amp; SP2DK: ${esc(d.meta?.perusahaan || "Perusahaan")}</h2>
+        ${tagStatus(d.tingkat_risiko === "Tinggi" ? "Kritis" : (d.tingkat_risiko === "Sedang" ? "Waspada" : "Aman"))}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box"><div class="lbl">Risiko SP2DK</div><div class="val">${esc(d.tingkat_risiko || "-")}</div></div>
+        <div class="kpi-box"><div class="lbl">ETR</div><div class="val">${rr.etr_pct != null ? rr.etr_pct + "%" : "PERLU DATA"}</div></div>
+        <div class="kpi-box"><div class="lbl">DER PMK 169 (Batas 4x)</div><div class="val">${rr.der_pmk169 != null ? rr.der_pmk169.toFixed(2) + "x" : "-"}</div></div>
+      </div>
+      ${renderAiQuickBar(["risiko_pajak"], "Pra-Audit Risiko Pajak & SP2DK")}
+      ${renderDownloadBar(data.job_id, data.files)}
+      <pre class="md-view">${esc(data.md)}</pre>
+    `;
+  } catch (err) {
+    out.innerHTML = `<h2>Proses Gagal</h2><div class="alert alert-err">${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function jalankanRkap() {
+  const btn = document.getElementById("rk-run");
+  const out = document.getElementById("rk-result");
+  btn.disabled = true;
+  out.innerHTML = '<h2>Hasil RKAP &amp; Target 12 Bulan</h2><p class="muted">Menghitung 3 skenario anggaran dan target bulanan...</p>';
+  try {
+    const numOrNull = id => {
+      const v = document.getElementById(id).value.trim();
+      return v === "" ? null : Number(v);
+    };
+    const src = sumberRasioAktif() || { sample_case: document.getElementById("rk-case").value };
+    const data = await postApi("/api/rkap", {
+      ...src,
+      tahun_target: numOrNull("rk-tahun"),
+      tumbuh_konservatif: Number(document.getElementById("rk-kon").value || 3),
+      tumbuh_moderat: Number(document.getElementById("rk-mod").value || 10),
+      tumbuh_agresif: Number(document.getElementById("rk-agr").value || 18),
+      efisiensi_hpp_poin: Number(document.getElementById("rk-hpp").value || 0.5),
+      efisiensi_opex_pct: Number(document.getElementById("rk-opex").value || 3),
+    });
+    STATE.jobs.rkap = { job_id: data.job_id, file: "rkap.json" };
+    perbaruiStatusModul();
+    const d = data.data || {};
+    const mod = (d.skenario || [])[1] || {};
+    const fmtN = v => v == null ? "-" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 1 });
+    out.innerHTML = `
+      <div class="head-row">
+        <h2>RKAP ${esc(d.meta?.tahun_target || "")}: ${esc(d.meta?.perusahaan || "Perusahaan")}</h2>
+        <span class="tag tag-aman">Moderat +${esc(mod.tumbuh_pendapatan_pct ?? "-")}%</span>
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box"><div class="lbl">Target Omzet Moderat</div><div class="val">${fmtN(mod.pendapatan)} ${esc(d.meta?.satuan || "")}</div></div>
+        <div class="kpi-box"><div class="lbl">Target Laba Bersih</div><div class="val">${fmtN(mod.laba_bersih)} (${esc(mod.margin_bersih_pct ?? "-")}%)</div></div>
+        <div class="kpi-box"><div class="lbl">Pagu Opex / Bulan</div><div class="val">${fmtN(mod.pagu_opex_bulanan)} ${esc(d.meta?.satuan || "")}</div></div>
+      </div>
+      ${renderAiQuickBar(["rkap"], "RKAP & Budget Tahunan")}
+      ${renderDownloadBar(data.job_id, data.files)}
+      <pre class="md-view">${esc(data.md)}</pre>
+    `;
+  } catch (err) {
+    out.innerHTML = `<h2>Proses Gagal</h2><div class="alert alert-err">${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function jalankanKombinasi() {
   const btn = document.getElementById("komb-run");
   const out = document.getElementById("komb-result");
@@ -1528,10 +1914,16 @@ async function jalankanKombinasi() {
     STATE.jobs.kombinasi = { job_id: data.job_id, file: "report-kombinasi.md" };
     perbaruiStatusModul();
     const htmlUrl = `/api/job/${esc(data.job_id)}/report-kombinasi.html`;
+    const pptxBtn = (data.files || []).includes("report-kombinasi.pptx")
+      ? `<a class="btn btn-ai" href="/api/job/${esc(data.job_id)}/report-kombinasi.pptx" download="report-kombinasi.pptx">Unduh Slide PowerPoint (.pptx)</a>`
+      : "";
     out.innerHTML = `
       <div class="head-row">
         <h2>Report Kombinasi Siap</h2>
-        <a class="btn btn-soft" href="${htmlUrl}" target="_blank" rel="noopener">Buka Layar Penuh / Cetak PDF</a>
+        <div class="dl-bar" style="margin:0">
+          ${pptxBtn}
+          <a class="btn btn-soft" href="${htmlUrl}" target="_blank" rel="noopener">Buka Layar Penuh / Cetak PDF</a>
+        </div>
       </div>
       ${renderAiQuickBar(["kombinasi"], "Report Kombinasi Direksi")}
       ${renderDownloadBar(data.job_id, data.files)}
@@ -1568,7 +1960,7 @@ async function muatInfo() {
     perbaruiDeskripsiPreset();
   }
 
-  ["b-case", "t-case", "k-case", "s-case"].forEach(id => {
+  ["b-case", "t-case", "k-case", "s-case", "pj-case", "rk-case"].forEach(id => {
     const sel = document.getElementById(id);
     if (!sel) return;
     sel.innerHTML = STATE.cases.map(c =>

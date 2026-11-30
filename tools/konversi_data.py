@@ -447,6 +447,242 @@ FALLBACK_BULANAN = {
     ("neraca", "aset tetap neto"): ("neraca", "aset_tetap_perolehan"),
 }
 
+# Preset pemetaan akun khusus ekspor software akuntansi Indonesia (Accurate Online, Mekari Jurnal, Zahir).
+# Kunci label sudah dalam bentuk hasil bersihkan_label() (huruf kecil, & -> dan, tanpa kode akun di depan).
+PRESET_SOFTWARE: dict[str, dict[str, dict[str, tuple[str, str]]]] = {
+    "accurate": {
+        "tahunan": {
+            "kas dan setara kas": ("neraca", "kas_dan_setara_kas"),
+            "kas dan bank": ("neraca", "kas_dan_setara_kas"),
+            "jumlah kas dan bank": ("neraca", "kas_dan_setara_kas"),
+            "total kas dan bank": ("neraca", "kas_dan_setara_kas"),
+            "piutang usaha": ("neraca", "piutang_usaha"),
+            "jumlah piutang usaha": ("neraca", "piutang_usaha"),
+            "persediaan": ("neraca", "persediaan"),
+            "persediaan barang": ("neraca", "persediaan"),
+            "jumlah persediaan": ("neraca", "persediaan"),
+            "aset lancar lainnya": ("neraca", "aset_lancar_lainnya"),
+            "aktiva lancar lainnya": ("neraca", "aset_lancar_lainnya"),
+            "jumlah aset lancar": ("neraca", "total_aset_lancar"),
+            "jumlah aktiva lancar": ("neraca", "total_aset_lancar"),
+            "nilai buku aset tetap": ("neraca", "aset_tetap_neto"),
+            "jumlah aset tetap": ("neraca", "aset_tetap_neto"),
+            "jumlah aset": ("neraca", "total_aset"),
+            "jumlah aktiva": ("neraca", "total_aset"),
+            "hutang usaha": ("neraca", "utang_usaha"),
+            "jumlah hutang usaha": ("neraca", "utang_usaha"),
+            "kewajiban lancar lainnya": ("neraca", "liabilitas_jangka_pendek_lainnya"),
+            "hutang lancar lainnya": ("neraca", "liabilitas_jangka_pendek_lainnya"),
+            "jumlah kewajiban lancar": ("neraca", "total_liabilitas_jangka_pendek"),
+            "jumlah kewajiban jangka pendek": ("neraca", "total_liabilitas_jangka_pendek"),
+            "jumlah kewajiban jangka panjang": ("neraca", "utang_bank_jangka_panjang"),
+            "kewajiban jangka panjang": ("neraca", "utang_bank_jangka_panjang"),
+            "jumlah kewajiban": ("neraca", "total_liabilitas"),
+            "total kewajiban": ("neraca", "total_liabilitas"),
+            "modal": ("neraca", "modal_disetor"),
+            "laba ditahan": ("neraca", "saldo_laba"),
+            "laba tahun berjalan": ("neraca", "saldo_laba"),
+            "jumlah ekuitas": ("neraca", "total_ekuitas"),
+            "total ekuitas": ("neraca", "total_ekuitas"),
+            "pendapatan penjualan": ("laba_rugi", "pendapatan"),
+            "jumlah pendapatan": ("laba_rugi", "pendapatan"),
+            "total pendapatan": ("laba_rugi", "pendapatan"),
+            "beban pokok penjualan": ("laba_rugi", "beban_pokok_penjualan"),
+            "harga pokok penjualan": ("laba_rugi", "beban_pokok_penjualan"),
+            "jumlah beban pokok penjualan": ("laba_rugi", "beban_pokok_penjualan"),
+            "laba kotor": ("laba_rugi", "laba_kotor"),
+            "beban operasional": ("laba_rugi", "beban_usaha"),
+            "jumlah beban operasional": ("laba_rugi", "beban_usaha"),
+            "pendapatan operasional": ("laba_rugi", "laba_usaha"),
+            "laba operasi": ("laba_rugi", "laba_usaha"),
+            "beban bunga": ("laba_rugi", "beban_bunga"),
+            "biaya bunga": ("laba_rugi", "beban_bunga"),
+            "beban pajak penghasilan": ("laba_rugi", "beban_pajak"),
+            "laba bersih": ("laba_rugi", "laba_bersih"),
+            "laba rugi bersih": ("laba_rugi", "laba_bersih"),
+            "arus kas bersih dari aktivitas operasi": ("arus_kas", "arus_kas_operasi"),
+            "kas bersih diperoleh dari aktivitas operasi": ("arus_kas", "arus_kas_operasi"),
+        },
+        "bulanan": {
+            "kas dan bank": ("neraca", "kas"),
+            "jumlah kas dan bank": ("neraca", "kas"),
+            "piutang usaha": ("neraca", "piutang_usaha_bruto"),
+            "persediaan barang": ("neraca", "persediaan_barang_jadi"),
+            "aset lancar lainnya": ("neraca", "uang_muka_dan_dibayar_dimuka"),
+            "aset tetap": ("neraca", "aset_tetap_perolehan"),
+            "akumulasi penyusutan": ("neraca", "akumulasi_penyusutan"),
+            "hutang usaha": ("neraca", "utang_usaha"),
+            "kewajiban lancar lainnya": ("neraca", "beban_akrual"),
+            "kewajiban jangka panjang": ("neraca", "utang_bank_panjang"),
+            "modal": ("neraca", "modal_disetor"),
+            "laba ditahan": ("neraca", "saldo_laba"),
+            "pendapatan penjualan": ("laba_rugi", "pendapatan_bruto"),
+            "retur penjualan": ("laba_rugi", "potongan_dan_retur"),
+            "diskon penjualan": ("laba_rugi", "potongan_dan_retur"),
+            "beban pokok penjualan": ("laba_rugi", "hpp_bahan"),
+            "harga pokok penjualan": ("laba_rugi", "hpp_bahan"),
+            "beban operasional": ("laba_rugi", "beban_umum_adm"),
+            "beban bunga": ("laba_rugi", "beban_bunga"),
+            "beban pajak penghasilan": ("laba_rugi", "beban_pajak"),
+            "arus kas bersih dari aktivitas operasi": ("arus_kas", "arus_kas_operasi"),
+        },
+    },
+    "jurnal": {
+        "tahunan": {
+            "kas dan bank": ("neraca", "kas_dan_setara_kas"),
+            "total kas dan bank": ("neraca", "kas_dan_setara_kas"),
+            "akun piutang": ("neraca", "piutang_usaha"),
+            "piutang usaha": ("neraca", "piutang_usaha"),
+            "persediaan": ("neraca", "persediaan"),
+            "aktiva lancar lainnya": ("neraca", "aset_lancar_lainnya"),
+            "aset lancar lainnya": ("neraca", "aset_lancar_lainnya"),
+            "total aset lancar": ("neraca", "total_aset_lancar"),
+            "total aktiva lancar": ("neraca", "total_aset_lancar"),
+            "aset tetap": ("neraca", "aset_tetap_neto"),
+            "total aset tetap": ("neraca", "aset_tetap_neto"),
+            "total aset": ("neraca", "total_aset"),
+            "total aktiva": ("neraca", "total_aset"),
+            "akun hutang": ("neraca", "utang_usaha"),
+            "hutang usaha": ("neraca", "utang_usaha"),
+            "kewajiban lancar lainnya": ("neraca", "liabilitas_jangka_pendek_lainnya"),
+            "total kewajiban lancar": ("neraca", "total_liabilitas_jangka_pendek"),
+            "kewajiban jangka panjang": ("neraca", "utang_bank_jangka_panjang"),
+            "total kewajiban jangka panjang": ("neraca", "utang_bank_jangka_panjang"),
+            "total kewajiban": ("neraca", "total_liabilitas"),
+            "ekuitas": ("neraca", "total_ekuitas"),
+            "total ekuitas": ("neraca", "total_ekuitas"),
+            "pendapatan dari penjualan": ("laba_rugi", "pendapatan"),
+            "pendapatan penjualan": ("laba_rugi", "pendapatan"),
+            "total pendapatan": ("laba_rugi", "pendapatan"),
+            "beban pokok pendapatan": ("laba_rugi", "beban_pokok_penjualan"),
+            "total beban pokok pendapatan": ("laba_rugi", "beban_pokok_penjualan"),
+            "laba kotor": ("laba_rugi", "laba_kotor"),
+            "beban operasional": ("laba_rugi", "beban_usaha"),
+            "total beban operasional": ("laba_rugi", "beban_usaha"),
+            "pendapatan bersih operasional": ("laba_rugi", "laba_usaha"),
+            "beban bunga": ("laba_rugi", "beban_bunga"),
+            "pajak penghasilan": ("laba_rugi", "beban_pajak"),
+            "laba bersih": ("laba_rugi", "laba_bersih"),
+            "pendapatan bersih": ("laba_rugi", "laba_bersih"),
+            "kas bersih dari aktivitas operasi": ("arus_kas", "arus_kas_operasi"),
+        },
+        "bulanan": {
+            "kas dan bank": ("neraca", "kas"),
+            "akun piutang": ("neraca", "piutang_usaha_bruto"),
+            "persediaan": ("neraca", "persediaan_barang_jadi"),
+            "aset lancar lainnya": ("neraca", "uang_muka_dan_dibayar_dimuka"),
+            "aset tetap": ("neraca", "aset_tetap_perolehan"),
+            "akumulasi penyusutan": ("neraca", "akumulasi_penyusutan"),
+            "akun hutang": ("neraca", "utang_usaha"),
+            "kewajiban lancar lainnya": ("neraca", "beban_akrual"),
+            "kewajiban jangka panjang": ("neraca", "utang_bank_panjang"),
+            "modal saham": ("neraca", "modal_disetor"),
+            "laba ditahan": ("neraca", "saldo_laba"),
+            "pendapatan dari penjualan": ("laba_rugi", "pendapatan_bruto"),
+            "diskon penjualan": ("laba_rugi", "potongan_dan_retur"),
+            "beban pokok pendapatan": ("laba_rugi", "hpp_bahan"),
+            "beban operasional": ("laba_rugi", "beban_umum_adm"),
+            "beban bunga": ("laba_rugi", "beban_bunga"),
+            "pajak penghasilan": ("laba_rugi", "beban_pajak"),
+            "kas bersih dari aktivitas operasi": ("arus_kas", "arus_kas_operasi"),
+        },
+    },
+    "zahir": {
+        "tahunan": {
+            "kas": ("neraca", "kas_dan_setara_kas"),
+            "bank": ("neraca", "kas_dan_setara_kas"),
+            "kas dan bank": ("neraca", "kas_dan_setara_kas"),
+            "piutang dagang": ("neraca", "piutang_usaha"),
+            "persediaan barang dagang": ("neraca", "persediaan"),
+            "persediaan": ("neraca", "persediaan"),
+            "total harta lancar": ("neraca", "total_aset_lancar"),
+            "jumlah harta lancar": ("neraca", "total_aset_lancar"),
+            "harta tetap": ("neraca", "aset_tetap_neto"),
+            "total harta tetap": ("neraca", "aset_tetap_neto"),
+            "total harta": ("neraca", "total_aset"),
+            "jumlah harta": ("neraca", "total_aset"),
+            "hutang dagang": ("neraca", "utang_usaha"),
+            "kewajiban lancar lainnya": ("neraca", "liabilitas_jangka_pendek_lainnya"),
+            "total kewajiban lancar": ("neraca", "total_liabilitas_jangka_pendek"),
+            "jumlah kewajiban lancar": ("neraca", "total_liabilitas_jangka_pendek"),
+            "hutang jangka panjang": ("neraca", "utang_bank_jangka_panjang"),
+            "total kewajiban jangka panjang": ("neraca", "utang_bank_jangka_panjang"),
+            "total kewajiban": ("neraca", "total_liabilitas"),
+            "jumlah kewajiban": ("neraca", "total_liabilitas"),
+            "modal": ("neraca", "modal_disetor"),
+            "laba ditahan": ("neraca", "saldo_laba"),
+            "total modal": ("neraca", "total_ekuitas"),
+            "jumlah modal": ("neraca", "total_ekuitas"),
+            "penjualan produk": ("laba_rugi", "pendapatan"),
+            "total pendapatan": ("laba_rugi", "pendapatan"),
+            "harga pokok penjualan": ("laba_rugi", "beban_pokok_penjualan"),
+            "total biaya atas pendapatan": ("laba_rugi", "beban_pokok_penjualan"),
+            "laba kotor": ("laba_rugi", "laba_kotor"),
+            "biaya operasional": ("laba_rugi", "beban_usaha"),
+            "total pengeluaran operasional": ("laba_rugi", "beban_usaha"),
+            "laba operasi": ("laba_rugi", "laba_usaha"),
+            "biaya bunga": ("laba_rugi", "beban_bunga"),
+            "pajak penghasilan": ("laba_rugi", "beban_pajak"),
+            "laba bersih": ("laba_rugi", "laba_bersih"),
+            "laba rugi bersih": ("laba_rugi", "laba_bersih"),
+            "arus kas aktivitas operasi": ("arus_kas", "arus_kas_operasi"),
+        },
+        "bulanan": {
+            "kas": ("neraca", "kas"),
+            "bank": ("neraca", "kas"),
+            "piutang dagang": ("neraca", "piutang_usaha_bruto"),
+            "persediaan barang dagang": ("neraca", "persediaan_barang_jadi"),
+            "harta tetap": ("neraca", "aset_tetap_perolehan"),
+            "akumulasi penyusutan": ("neraca", "akumulasi_penyusutan"),
+            "hutang dagang": ("neraca", "utang_usaha"),
+            "kewajiban lancar lainnya": ("neraca", "beban_akrual"),
+            "hutang jangka panjang": ("neraca", "utang_bank_panjang"),
+            "modal": ("neraca", "modal_disetor"),
+            "laba ditahan": ("neraca", "saldo_laba"),
+            "penjualan produk": ("laba_rugi", "pendapatan_bruto"),
+            "potongan penjualan": ("laba_rugi", "potongan_dan_retur"),
+            "harga pokok penjualan": ("laba_rugi", "hpp_bahan"),
+            "biaya operasional": ("laba_rugi", "beban_umum_adm"),
+            "biaya bunga": ("laba_rugi", "beban_bunga"),
+            "pajak penghasilan": ("laba_rugi", "beban_pajak"),
+            "arus kas aktivitas operasi": ("arus_kas", "arus_kas_operasi"),
+        },
+    },
+}
+
+
+def deteksi_preset_software(tabel: list[tuple[str, str | None, list[list[Any]]]]) -> str | None:
+    """Deteksi otomatis sumber software akuntansi (accurate / jurnal / zahir) dari teks header & akun."""
+    gabung = []
+    for sumber, _, rows in tabel:
+        gabung.append(sumber.lower())
+        for r in rows[:60]:
+            for sel in r[:4]:
+                if sel not in (None, ""):
+                    gabung.append(str(sel).lower())
+    teks = "\n".join(gabung)
+    if "accurate" in teks or re.search(r"\b1101\.\d{2}\b", teks) or "nilai buku aset tetap" in teks:
+        return "accurate"
+    if "mekari jurnal" in teks or "jurnal.id" in teks or "akun piutang" in teks or "akun hutang" in teks or re.search(r"\b1-10\d{3}\b", teks):
+        return "jurnal"
+    if "zahir" in teks or "total harta lancar" in teks or "total biaya atas pendapatan" in teks or "total pengeluaran operasional" in teks:
+        return "zahir"
+    return None
+
+
+def gabung_pemetaan_preset(
+    preset: str | None,
+    jenis: str,
+    pemetaan_kustom: dict[tuple[str | None, str], tuple[str | None, str | None, int]],
+) -> dict[tuple[str | None, str], tuple[str | None, str | None, int]]:
+    """Bangun peta akhir: preset software sebagai dasar, ditimpa pemetaan kustom pengguna bila ada."""
+    hasil: dict[tuple[str | None, str], tuple[str | None, str | None, int]] = {}
+    if preset and preset in PRESET_SOFTWARE:
+        for lbl, (bag, kode) in PRESET_SOFTWARE[preset].get(jenis, {}).items():
+            hasil[(None, lbl)] = (bag, kode, 1)
+    hasil.update(pemetaan_kustom)
+    return hasil
+
 
 # =========================================================== utilitas teks ===
 def bersihkan_label(teks: Any) -> str:
@@ -1188,6 +1424,8 @@ def main(argv=None) -> int:
     ap.add_argument("--target", type=Path, help="File khusus Target (opsional, mode bulanan)")
     ap.add_argument("--jenis", choices=["auto", "tahunan", "bulanan"], default="auto",
                     help="Format keluaran target (default: auto)")
+    ap.add_argument("--preset", choices=["auto", "accurate", "jurnal", "zahir"], default="auto",
+                    help="Preset pemetaan akun software akuntansi Indonesia (default: auto)")
     ap.add_argument("--pemetaan", type=Path, help="File JSON/CSV pemetaan akun kustom")
     ap.add_argument("--tulis-pemetaan", type=Path, help="Tulis draf pemetaan akun (termasuk yang belum terpetakan)")
     ap.add_argument("--out", type=Path, help="File keluaran utama (.json atau .xlsx)")
@@ -1220,6 +1458,7 @@ def main(argv=None) -> int:
     try:
         tabel, info_file = baca_sumber(paths, peran)
         pemetaan_kustom = muat_pemetaan_kustom(a.pemetaan)
+        preset_aktif = deteksi_preset_software(tabel) if a.preset == "auto" else a.preset
         apakah_tb = a.trial_balance or any(deteksi_kolom_tb(rows, parse_periode, bersihkan_label) for _, _, rows in tabel)
 
         if apakah_tb:
@@ -1242,8 +1481,9 @@ def main(argv=None) -> int:
                 semua_p = [pm for b in baris_tb for pm in b.get("periode_meta", {}).values()]
                 jml_tgl = len({pm[0] for pm in semua_p if pm[1]})
                 jenis = "bulanan" if jml_tgl >= 3 else "tahunan"
+            pemetaan_efektif = gabung_pemetaan_preset(preset_aktif, jenis, pemetaan_kustom)
             mapped, audit, periode = konversi_tb_ke_mapped(
-                baris_tb, jenis, pemetaan_kustom, KODE_VALID[jenis],
+                baris_tb, jenis, pemetaan_efektif, KODE_VALID[jenis],
                 SINONIM_TAHUNAN if jenis == "tahunan" else SINONIM_BULANAN,
                 bersihkan_label, _cocok_sinonim, FALLBACK_BULANAN,
             )
@@ -1257,7 +1497,8 @@ def main(argv=None) -> int:
                 return 1
             jenis = pilih_jenis(baris_mentah, a.jenis)
             periode = normalisasi_periode_jenis(baris_mentah, jenis)
-            mapped, audit = petakan_data(baris_mentah, jenis, pemetaan_kustom)
+            pemetaan_efektif = gabung_pemetaan_preset(preset_aktif, jenis, pemetaan_kustom)
+            mapped, audit = petakan_data(baris_mentah, jenis, pemetaan_efektif)
     except (FileNotFoundError, ValueError, RuntimeError, json.JSONDecodeError) as e:
         print(f"GAGAL: {e}", file=sys.stderr)
         return 1
@@ -1278,7 +1519,7 @@ def main(argv=None) -> int:
     peringatan = tb_warnings + peringatan
 
     if not a.diam:
-        print(f"Jenis terdeteksi : {jenis}")
+        print(f"Jenis terdeteksi : {jenis}" + (f" | Preset: {preset_aktif}" if preset_aktif else ""))
         print(f"Periode ({len(periode)})     : {', '.join(periode[:6])}{' ... ' + periode[-1] if len(periode) > 6 else ''}")
         print(f"Baris terpetakan : {len(audit['terpetakan'])} | Belum terpetakan: {len(audit['tidak_terpetakan'])}")
         if audit["tidak_terpetakan"]:

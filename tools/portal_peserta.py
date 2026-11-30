@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import importlib.util
 import json
 import mimetypes
 import os
@@ -96,6 +97,9 @@ TEMPLATES = {
     "template-paket-data.xlsx": SK / "laporan-analisa" / "templates" / "template-paket-data.xlsx",
     "template-ekonomi-daerah.csv": SK / "kondisi-ekonomi-daerah" / "templates" / "template-ekonomi-daerah.csv",
     "template-sdm-departemen.csv": SK / "efisiensi-sdm-departemen" / "templates" / "template-sdm-departemen.csv",
+    "template-piutang-aging.csv": SK / "bedah-modal-kerja" / "templates" / "template-piutang-aging.csv",
+    "template-stok-umur.csv": SK / "bedah-modal-kerja" / "templates" / "template-stok-umur.csv",
+    "template-penjualan-margin.csv": SK / "profitabilitas-produk-pelanggan" / "templates" / "template-penjualan-margin.csv",
 }
 
 ALLOWED_DATA_EXTS = (".xlsx", ".xlsm", ".json", ".csv", ".tsv")
@@ -142,6 +146,12 @@ def info_aplikasi() -> dict:
         tpls.append({"nama": "template-ekonomi-daerah.csv", "label": "Template Data Ekonomi Daerah (CSV)", "url": "/api/template/template-ekonomi-daerah.csv"})
     if TEMPLATES["template-sdm-departemen.csv"].is_file():
         tpls.append({"nama": "template-sdm-departemen.csv", "label": "Template SDM & Departemen (CSV)", "url": "/api/template/template-sdm-departemen.csv"})
+    if TEMPLATES["template-piutang-aging.csv"].is_file():
+        tpls.append({"nama": "template-piutang-aging.csv", "label": "Template Aging Piutang Pelanggan (CSV)", "url": "/api/template/template-piutang-aging.csv"})
+    if TEMPLATES["template-stok-umur.csv"].is_file():
+        tpls.append({"nama": "template-stok-umur.csv", "label": "Template Umur Persediaan / Stok (CSV)", "url": "/api/template/template-stok-umur.csv"})
+    if TEMPLATES["template-penjualan-margin.csv"].is_file():
+        tpls.append({"nama": "template-penjualan-margin.csv", "label": "Template Penjualan & Margin Produk/Pelanggan (CSV)", "url": "/api/template/template-penjualan-margin.csv"})
     return {
         "cases": daftar_case(),
         "pertanyaan_kesiapan": pertanyaan.get("pertanyaan", []),
@@ -151,7 +161,12 @@ def info_aplikasi() -> dict:
             "trial_balance": (ROOT / "tools" / "trial_balance.py").is_file(),
             "ekonomi_daerah": (SK / "kondisi-ekonomi-daerah" / "scripts" / "analisa_risiko_ekonomi.py").is_file(),
             "sdm_budget": (SK / "efisiensi-sdm-departemen" / "scripts" / "analisa_sdm_budget.py").is_file(),
+            "modal_kerja": (SK / "bedah-modal-kerja" / "scripts" / "bedah_modal_kerja.py").is_file(),
+            "profitabilitas": (SK / "profitabilitas-produk-pelanggan" / "scripts" / "analisa_profitabilitas.py").is_file(),
+            "risiko_pajak": (SK / "cek-risiko-pajak-sp2dk" / "scripts" / "cek_risiko_pajak.py").is_file(),
+            "rkap": (SK / "rkap-dan-budget-tahunan" / "scripts" / "susun_rkap.py").is_file(),
             "report_kombinasi": (ROOT / "tools" / "susun_report_kombinasi.py").is_file(),
+            "ekspor_pptx": (ROOT / "tools" / "ekspor_pptx.py").is_file() and importlib.util.find_spec("pptx") is not None,
             "emiten_node": bool(shutil.which("node")) and (SK / "data-emiten" / "scripts" / "node_modules").is_dir(),
         },
         "ai_presets": [
@@ -298,6 +313,9 @@ def _konversi_input_jika_perlu(
 
     out_path = job_dir / ("lk-konversi.json" if jenis == "tahunan" else "paket-konversi.xlsx")
     cmd: list[Any] = [konv_script, src, "--jenis", jenis, "--out", out_path]
+    preset = str(payload.get("preset") or "").strip().lower()
+    if preset in ("auto", "accurate", "jurnal", "zahir"):
+        cmd += ["--preset", preset]
     if payload.get("perusahaan"):
         cmd += ["--perusahaan", str(payload["perusahaan"]).strip()]
     if payload.get("satuan"):
@@ -959,8 +977,241 @@ def jalankan_sdm_budget(store: JobStore, payload: dict) -> tuple[int, dict]:
     }
 
 
+def jalankan_modal_kerja(store: JobStore, payload: dict) -> tuple[int, dict]:
+    """Jalankan skill bedah-modal-kerja (Aging Piutang, Umur Stok & ABC, Simulasi Kas Cair)."""
+    mk_script = SK / "bedah-modal-kerja/scripts/bedah_modal_kerja.py"
+    if not mk_script.is_file():
+        return 400, {"ok": False, "error": "Skill bedah-modal-kerja belum tersedia di repo ini."}
+
+    job_id, job_dir = store.buat_job()
+    piutang_path: Path | None = None
+    stok_path: Path | None = None
+    pakai_contoh = bool(payload.get("pakai_contoh"))
+
+    if pakai_contoh:
+        piutang_path = TEMPLATES["template-piutang-aging.csv"]
+        stok_path = TEMPLATES["template-stok-umur.csv"]
+    else:
+        for field_name, field_b64, target_name in (
+            ("piutang_name", "piutang_b64", "piutang"),
+            ("stok_name", "stok_b64", "stok"),
+        ):
+            fn = (payload.get(field_name) or "").strip()
+            fb64 = payload.get(field_b64) or ""
+            if fn and fb64:
+                src, err = _resolve_input(
+                    {"file_name": fn, "file_b64": fb64},
+                    job_dir,
+                    allowed_exts=(".csv", ".tsv", ".xlsx", ".xlsm"),
+                    sample_candidates=(),
+                )
+                if err or src is None:
+                    shutil.rmtree(job_dir, ignore_errors=True)
+                    return err  # type: ignore[return-value]
+                tujuan = job_dir / f"{target_name}{src.suffix.lower()}"
+                src.rename(tujuan)
+                if target_name == "piutang":
+                    piutang_path = tujuan
+                else:
+                    stok_path = tujuan
+
+    if not piutang_path and not stok_path:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return 400, {"ok": False, "error": "Unggah minimal berkas Aging Piutang atau Umur Persediaan, atau pilih Pakai Data Contoh."}
+
+    out_md = job_dir / "modal-kerja.md"
+    out_json = job_dir / "modal-kerja.json"
+    cmd: list[Any] = [mk_script, "--out-md", out_md, "--out-json", out_json, "--diam"]
+    if piutang_path:
+        cmd += ["--piutang", piutang_path]
+    if stok_path:
+        cmd += ["--stok", stok_path]
+    rasio_path = _ambil_file_job(store, payload.get("rasio_job_id"), payload.get("rasio_file"))
+    if rasio_path:
+        cmd += ["--rasio", rasio_path]
+    for param, flag in (
+        ("satuan", "--satuan"),
+        ("target_dso_turun", "--target-dso-turun"),
+        ("target_dio_turun", "--target-dio-turun"),
+        ("diskon_stok_pct", "--diskon-stok-pct"),
+    ):
+        val = payload.get(param)
+        if val not in (None, ""):
+            cmd += [flag, str(val)]
+
+    proc = _run_script(*cmd)
+    if proc.returncode != 0:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return 400, {"ok": False, "error": _pesan_galat(proc)}
+
+    files = ["modal-kerja.md", "modal-kerja.json"]
+    store.daftarkan(job_id, job_dir, files, meta={"sumber_asli_belum_samaran": not pakai_contoh})
+    return 200, {
+        "ok": True,
+        "job_id": job_id,
+        "files": files,
+        "data": json.loads(out_json.read_text(encoding="utf-8")),
+        "md": out_md.read_text(encoding="utf-8"),
+    }
+
+
+def jalankan_profitabilitas(store: JobStore, payload: dict) -> tuple[int, dict]:
+    """Jalankan skill profitabilitas-produk-pelanggan (Waterfall, Pareto 80/20, 4 Kuadran)."""
+    prof_script = SK / "profitabilitas-produk-pelanggan/scripts/analisa_profitabilitas.py"
+    if not prof_script.is_file():
+        return 400, {"ok": False, "error": "Skill profitabilitas-produk-pelanggan belum tersedia di repo ini."}
+
+    job_id, job_dir = store.buat_job()
+    pakai_contoh = bool(payload.get("pakai_contoh"))
+    if pakai_contoh:
+        src = TEMPLATES["template-penjualan-margin.csv"]
+    else:
+        src, err = _resolve_input(
+            payload,
+            job_dir,
+            allowed_exts=(".csv", ".tsv", ".xlsx", ".xlsm"),
+            sample_candidates=(),
+        )
+        if err or src is None:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            return err  # type: ignore[return-value]
+
+    out_md = job_dir / "profitabilitas.md"
+    out_json = job_dir / "profitabilitas.json"
+    cmd: list[Any] = [prof_script, "--input", src, "--out-md", out_md, "--out-json", out_json, "--diam"]
+    for param, flag in (
+        ("satuan", "--satuan"),
+        ("naik_harga_pct", "--naik-harga-pct"),
+        ("potong_diskon_pct", "--potong-diskon-pct"),
+    ):
+        val = payload.get(param)
+        if val not in (None, ""):
+            cmd += [flag, str(val)]
+
+    proc = _run_script(*cmd)
+    if proc.returncode != 0:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return 400, {"ok": False, "error": _pesan_galat(proc)}
+
+    files = ["profitabilitas.md", "profitabilitas.json"]
+    store.daftarkan(job_id, job_dir, files, meta={"sumber_asli_belum_samaran": not pakai_contoh})
+    return 200, {
+        "ok": True,
+        "job_id": job_id,
+        "files": files,
+        "data": json.loads(out_json.read_text(encoding="utf-8")),
+        "md": out_md.read_text(encoding="utf-8"),
+    }
+
+
+def _ambil_rasio_atau_sample(store: JobStore, payload: dict, job_dir: Path) -> tuple[Path | None, tuple[int, dict] | None]:
+    rasio_path = _ambil_file_job(store, payload.get("rasio_job_id"), payload.get("rasio_file"))
+    if rasio_path:
+        return rasio_path, None
+    sample_case = (payload.get("sample_case") or "").strip()
+    if sample_case:
+        src = SAMPLE / sample_case / "lk-tahunan.json"
+        if src.is_file():
+            rasio_path = job_dir / "rasio-sample.json"
+            p_ras = _run_script(SK / "baca-laporan-keuangan/scripts/hitung_rasio.py", src, "--out-json", rasio_path, "--diam")
+            if p_ras.returncode != 0:
+                return None, (400, {"ok": False, "error": _pesan_galat(p_ras)})
+            return rasio_path, None
+    return None, (400, {"ok": False, "error": "Jalankan Tab 1 (Bulanan) atau Tab 2 (Tahunan) terlebih dahulu, atau pilih Data Contoh."})
+
+
+def jalankan_risiko_pajak(store: JobStore, payload: dict) -> tuple[int, dict]:
+    """Jalankan skill cek-risiko-pajak-sp2dk (ETR, CTTOR, DER 4:1 PMK 169)."""
+    pajak_script = SK / "cek-risiko-pajak-sp2dk/scripts/cek_risiko_pajak.py"
+    if not pajak_script.is_file():
+        return 400, {"ok": False, "error": "Skill cek-risiko-pajak-sp2dk belum tersedia di repo ini."}
+
+    job_id, job_dir = store.buat_job()
+    rasio_path, err = _ambil_rasio_atau_sample(store, payload, job_dir)
+    if err or rasio_path is None:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return err  # type: ignore[return-value]
+
+    out_md = job_dir / "risiko-pajak.md"
+    out_json = job_dir / "risiko-pajak.json"
+    cmd: list[Any] = [pajak_script, "--rasio", rasio_path, "--out-md", out_md, "--out-json", out_json, "--diam"]
+    for param, flag in (
+        ("sektor", "--sektor"),
+        ("tarif_pph_pct", "--tarif-pph-pct"),
+        ("omzet_spt_ppn", "--omzet-spt-ppn"),
+        ("biaya_promosi_hiburan", "--biaya-promosi-hiburan"),
+    ):
+        val = payload.get(param)
+        if val not in (None, ""):
+            cmd += [flag, str(val)]
+
+    proc = _run_script(*cmd)
+    if proc.returncode != 0:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return 400, {"ok": False, "error": _pesan_galat(proc)}
+
+    files = ["risiko-pajak.md", "risiko-pajak.json"]
+    asal_asli = bool(store.ambil_meta(str(payload.get("rasio_job_id") or "")).get("sumber_asli_belum_samaran"))
+    store.daftarkan(job_id, job_dir, files, meta={"sumber_asli_belum_samaran": asal_asli})
+    return 200, {
+        "ok": True,
+        "job_id": job_id,
+        "files": files,
+        "data": json.loads(out_json.read_text(encoding="utf-8")),
+        "md": out_md.read_text(encoding="utf-8"),
+    }
+
+
+def jalankan_rkap(store: JobStore, payload: dict) -> tuple[int, dict]:
+    """Jalankan skill rkap-dan-budget-tahunan (3 skenario + target 12 bulan CSV)."""
+    rkap_script = SK / "rkap-dan-budget-tahunan/scripts/susun_rkap.py"
+    if not rkap_script.is_file():
+        return 400, {"ok": False, "error": "Skill rkap-dan-budget-tahunan belum tersedia di repo ini."}
+
+    job_id, job_dir = store.buat_job()
+    rasio_path, err = _ambil_rasio_atau_sample(store, payload, job_dir)
+    if err or rasio_path is None:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return err  # type: ignore[return-value]
+
+    out_md = job_dir / "rkap.md"
+    out_json = job_dir / "rkap.json"
+    out_csv = job_dir / "target-12bulan.csv"
+    cmd: list[Any] = [
+        rkap_script, "--rasio", rasio_path,
+        "--out-md", out_md, "--out-json", out_json, "--out-target-csv", out_csv, "--diam",
+    ]
+    for param, flag in (
+        ("tahun_target", "--tahun-target"),
+        ("tumbuh_konservatif", "--tumbuh-konservatif"),
+        ("tumbuh_moderat", "--tumbuh-moderat"),
+        ("tumbuh_agresif", "--tumbuh-agresif"),
+        ("efisiensi_hpp_poin", "--efisiensi-hpp-poin"),
+        ("efisiensi_opex_pct", "--efisiensi-opex-pct"),
+    ):
+        val = payload.get(param)
+        if val not in (None, ""):
+            cmd += [flag, str(val)]
+
+    proc = _run_script(*cmd)
+    if proc.returncode != 0:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return 400, {"ok": False, "error": _pesan_galat(proc)}
+
+    files = ["rkap.md", "rkap.json", "target-12bulan.csv"]
+    asal_asli = bool(store.ambil_meta(str(payload.get("rasio_job_id") or "")).get("sumber_asli_belum_samaran"))
+    store.daftarkan(job_id, job_dir, files, meta={"sumber_asli_belum_samaran": asal_asli})
+    return 200, {
+        "ok": True,
+        "job_id": job_id,
+        "files": files,
+        "data": json.loads(out_json.read_text(encoding="utf-8")),
+        "md": out_md.read_text(encoding="utf-8"),
+    }
+
+
 def jalankan_report_kombinasi(store: JobStore, payload: dict) -> tuple[int, dict]:
-    """Susun report kombinasi HTML/PDF + Markdown dari hasil modul yang aktif di sesi."""
+    """Susun report kombinasi HTML/PDF + Markdown (+ PowerPoint .pptx bila tersedia) dari modul aktif."""
     komb_script = ROOT / "tools/susun_report_kombinasi.py"
     if not komb_script.is_file():
         return 400, {"ok": False, "error": "Skrip susun_report_kombinasi.py belum tersedia di repo ini."}
@@ -968,7 +1219,11 @@ def jalankan_report_kombinasi(store: JobStore, payload: dict) -> tuple[int, dict
     job_id, job_dir = store.buat_job()
     out_html = job_dir / "report-kombinasi.html"
     out_md = job_dir / "report-kombinasi.md"
+    out_pptx = job_dir / "report-kombinasi.pptx"
     cmd: list[Any] = [komb_script, "--out", out_html, "--out-md", out_md, "--diam"]
+    bisa_pptx = (ROOT / "tools" / "ekspor_pptx.py").is_file() and importlib.util.find_spec("pptx") is not None
+    if bisa_pptx and payload.get("ekspor_pptx", True):
+        cmd += ["--out-pptx", out_pptx]
     if payload.get("judul"):
         cmd += ["--judul", str(payload["judul"]).strip()]
     if payload.get("catatan"):
@@ -985,6 +1240,10 @@ def jalankan_report_kombinasi(store: JobStore, payload: dict) -> tuple[int, dict
         ("ekonomi", "--ekonomi"),
         ("sdm", "--sdm"),
         ("uji_kas", "--uji-kas"),
+        ("modal_kerja", "--modal-kerja"),
+        ("profitabilitas", "--profitabilitas"),
+        ("risiko_pajak", "--risiko-pajak"),
+        ("rkap", "--rkap"),
     ):
         ref = sumber.get(key)
         if isinstance(ref, dict):
@@ -1003,6 +1262,8 @@ def jalankan_report_kombinasi(store: JobStore, payload: dict) -> tuple[int, dict
         return 400, {"ok": False, "error": _pesan_galat(proc)}
 
     files = ["report-kombinasi.html", "report-kombinasi.md"]
+    if out_pptx.is_file():
+        files.append("report-kombinasi.pptx")
     ada_asli = any(
         store.ambil_meta(str(ref.get("job_id") or "")).get("sumber_asli_belum_samaran")
         for ref in sumber.values()
@@ -1038,6 +1299,10 @@ def susun_paket_ai(store: JobStore, payload: dict) -> tuple[int, dict]:
         ("ekonomi", "Risiko Ekonomi Daerah & Makro", ("risiko-ekonomi.md",)),
         ("emiten", "Benchmark Emiten IDX", ("pembanding.md",)),
         ("sdm", "Efisiensi SDM & KPI Budgeting", ("sdm-budget.md",)),
+        ("modal_kerja", "Bedah Modal Kerja (Aging Piutang & Stok Mati)", ("modal-kerja.md",)),
+        ("profitabilitas", "Profitabilitas Produk & Pelanggan (Pareto & Waterfall)", ("profitabilitas.md",)),
+        ("risiko_pajak", "Pra-Audit Risiko Pajak & SP2DK", ("risiko-pajak.md",)),
+        ("rkap", "RKAP & Budget Tahunan (3 Skenario)", ("rkap.md",)),
         ("kombinasi", "Report Kombinasi Terintegrasi", ("report-kombinasi.md",)),
     )
 
@@ -1226,6 +1491,8 @@ def buat_handler(store: JobStore):
                     ctype, _ = mimetypes.guess_type(p.name)
                     if p.suffix == ".html":
                         ctype = "text/html; charset=utf-8"
+                    elif p.suffix == ".pptx":
+                        ctype = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
                     elif p.suffix in (".md", ".json"):
                         ctype = "text/plain; charset=utf-8" if p.suffix == ".md" else "application/json; charset=utf-8"
                     elif not ctype:
@@ -1253,6 +1520,10 @@ def buat_handler(store: JobStore):
                     "/api/ekonomi-daerah": jalankan_ekonomi_daerah,
                     "/api/emiten": jalankan_emiten,
                     "/api/sdm-budget": jalankan_sdm_budget,
+                    "/api/modal-kerja": jalankan_modal_kerja,
+                    "/api/profitabilitas": jalankan_profitabilitas,
+                    "/api/risiko-pajak": jalankan_risiko_pajak,
+                    "/api/rkap": jalankan_rkap,
                     "/api/report-kombinasi": jalankan_report_kombinasi,
                     "/api/paket-ai": susun_paket_ai,
                 }

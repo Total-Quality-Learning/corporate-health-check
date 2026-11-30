@@ -111,6 +111,12 @@ Selain menghasilkan keluaran standar dari masing-masing skrip, Anda memiliki **p
 | `data-emiten` | `pembanding.json` (terhubung ke `rasio.json` atau `laporan.json`) | `pembanding.md` |
 | `kondisi-ekonomi-daerah` | `risiko-ekonomi.json` + `skenario-makro.json` (terhubung ke `rasio.json` / `laporan.json`) | `risiko-ekonomi.md` |
 | `efisiensi-sdm-departemen` | `sdm-budget.json` (rasio Rp/karyawan & KPI/budgeting departemen dari `rasio.json`/`laporan.json`) | `sdm-budget.md` |
+| `bedah-modal-kerja` | `modal-kerja.json` (aging piutang, konsentrasi pelanggan, stok ABC/mati, & simulasi Rp kas cair) | `modal-kerja.md` |
+| `profitabilitas-produk-pelanggan` | `profitabilitas.json` (price waterfall, Pareto 80/20, 4 kuadran produk/pelanggan, & simulasi harga/diskon) | `profitabilitas.md` |
+| `cek-risiko-pajak-sp2dk` | `risiko-pajak.json` (ETR, CTTOR, uji DER 4:1 PMK 169, kewajaran margin, & ekualisasi PPN) | `risiko-pajak.md` |
+| `rkap-dan-budget-tahunan` | `rkap.json` + `target-12bulan.csv` (3 skenario RKAP, pagu biaya bulanan, & target 12 bln) | `rkap.md` |
+
+Seluruh bahan JSON di atas juga dapat langsung diekspor menjadi **slide PowerPoint (`.pptx`) siap edit** lewat `python tools/ekspor_pptx.py` atau opsi `--out-pptx` pada `tools/susun_report_kombinasi.py`.
 
 ### B. Pilihan Menyusun Report Kombinasi (Kreatif & Adaptif)
 

@@ -1,4 +1,5 @@
-# Opsional: membaca LK berformat PDF
+# Opsional: membaca LK berformat PDF & ekspor slide PowerPoint (.pptx)
 pdfplumber
 pypdf
 pymupdf
+python-pptx

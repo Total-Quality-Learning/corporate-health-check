@@ -83,6 +83,8 @@ def _siapkan_python(cek_saja: bool, paksa: bool, tanpa_opsional: bool) -> dict[s
         "openpyxl_aksi": "sudah ada",
         "pdf_modul": [m for m in PDF_MODULES if _ada_modul(m)],
         "pdf_aksi": "sudah ada",
+        "pptx_ok": _ada_modul("pptx"),
+        "pptx_aksi": "sudah ada",
         "galat": [],
     }
     if not py_ok:
@@ -102,19 +104,24 @@ def _siapkan_python(cek_saja: bool, paksa: bool, tanpa_opsional: bool) -> dict[s
 
     if tanpa_opsional:
         hasil["pdf_aksi"] = "dilewati (--tanpa-opsional)"
-    elif not cek_saja and (paksa or not hasil["pdf_modul"]):
+        hasil["pptx_aksi"] = "dilewati (--tanpa-opsional)"
+    elif not cek_saja and (paksa or not hasil["pdf_modul"] or not hasil["pptx_ok"]):
         if REQ_OPT_FILE.is_file():
             ok, _ = _pasang_pip(["-r", str(REQ_OPT_FILE)])
             if not ok:
-                # Fallback pasang paket PDF ringan satu per satu agar tetap jalan walau salah satu wheel gagal.
-                for pkg in ("pypdf", "pdfplumber"):
+                for pkg in ("pypdf", "pdfplumber", "python-pptx"):
                     _pasang_pip([pkg])
         else:
-            _pasang_pip(["pypdf"])
+            _pasang_pip(["pypdf", "python-pptx"])
         hasil["pdf_modul"] = [m for m in PDF_MODULES if _ada_modul(m)]
         hasil["pdf_aksi"] = "dipasang" if hasil["pdf_modul"] else "gagal dipasang (opsional, PDF teks mungkin tidak terbaca)"
-    elif not hasil["pdf_modul"]:
-        hasil["pdf_aksi"] = "belum terpasang (opsional untuk ekstrak PDF)"
+        hasil["pptx_ok"] = _ada_modul("pptx")
+        hasil["pptx_aksi"] = "dipasang" if hasil["pptx_ok"] else "gagal dipasang (opsional untuk ekspor .pptx)"
+    else:
+        if not hasil["pdf_modul"]:
+            hasil["pdf_aksi"] = "belum terpasang (opsional untuk ekstrak PDF)"
+        if not hasil["pptx_ok"]:
+            hasil["pptx_aksi"] = "belum terpasang (opsional untuk ekspor .pptx)"
 
     return hasil
 
@@ -219,6 +226,10 @@ def _daftar_kesiapan_skill(py: dict[str, Any], nd: dict[str, Any]) -> list[dict[
         ("uji-ketahanan-kas", excel_ok, "Siap (stress test kas + kovenan)"),
         ("kondisi-ekonomi-daerah", py["python_ok"], "Siap (World Bank API / CSV daerah)"),
         ("efisiensi-sdm-departemen", py["python_ok"], "Siap (Rp/karyawan + KPI budgeting)"),
+        ("bedah-modal-kerja", excel_ok, "Siap (Aging Piutang, Stok Mati, & Kas Cair)"),
+        ("profitabilitas-produk-pelanggan", excel_ok, "Siap (Waterfall, Pareto 80/20, 4 Kuadran)"),
+        ("cek-risiko-pajak-sp2dk", py["python_ok"], "Siap (ETR, CTTOR, DER 4:1 PMK 169)"),
+        ("rkap-dan-budget-tahunan", py["python_ok"], "Siap (3 Skenario + Target 12 Bulan CSV)"),
         ("data-emiten", emiten_ok, "Siap (Node.js + TradingView)" if emiten_ok else f"Belum siap ({nd['aksi']})"),
     ]
     for nama, siap, ket in peta:
@@ -233,6 +244,12 @@ def _daftar_kesiapan_skill(py: dict[str, Any], nd: dict[str, Any]) -> list[dict[
         "skill": "portal-web-peserta",
         "status": "SIAP" if portal_ok else "BELUM SIAP",
         "keterangan": "Siap (python tools/portal_peserta.py)" if portal_ok else "Butuh Python + openpyxl",
+    })
+    pptx_ok = py["python_ok"] and py.get("pptx_ok", False) and (ROOT / "tools" / "ekspor_pptx.py").is_file()
+    baris.append({
+        "skill": "ekspor-pptx-direksi",
+        "status": "SIAP" if pptx_ok else "BELUM SIAP",
+        "keterangan": "Siap (python tools/ekspor_pptx.py)" if pptx_ok else f"Opsional ({py.get('pptx_aksi', 'belum ada python-pptx')})",
     })
     return baris
 
@@ -307,7 +324,7 @@ def cetak_ringkasan(res: dict[str, Any]) -> None:
         for g in galat:
             print(f"- {g}")
     elif res["semua_siap"]:
-        print("\nSemua 10 skill + Portal Web SIAP DIPAKAI TOTAL.")
+        print("\nSemua 14 skill + Portal Web + Ekspor PPTX SIAP DIPAKAI TOTAL.")
         print("Coba cepat:")
         print("  - Portal Web : python tools/portal_peserta.py")
         print("  - Emiten IDX : node skills/data-emiten/scripts/tv_emiten.mjs daftar --cari makanan --limit 5")
