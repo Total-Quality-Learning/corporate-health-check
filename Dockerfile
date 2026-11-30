@@ -13,7 +13,7 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends nodejs npm \
     && rm -rf /var/lib/apt/lists/* \
-    && node -e "process.exit(+process.versions.node.split('.')[0] < 20)"
+    && node -e "if (+process.versions.node.split('.')[0] < 20) process.exit(1)"
 
 COPY requirements.txt requirements-optional.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-optional.txt
