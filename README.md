@@ -39,6 +39,17 @@ JSON), data keuangan bulanan Jan 2023 - Okt 2026 (Excel), dan contoh jawaban cek
 
 ## Cara memakai
 
+### 0. Persiapan Sekali Pakai (`/setup`) — Wajib Setelah Clone Repo
+
+Agar **semua 10 skill langsung siap pakai total** (termasuk `openpyxl`, ekstrak PDF opsional, paket Node.js `@mathieuc/tradingview` untuk `data-emiten`, serta folder kerja `hasil/` dan `dist/`):
+
+- **Di AI Agent (Claude Code / Antigravity / Codex / Cursor):** cukup ketik `/setup`
+- **Di terminal (Windows / macOS / Linux):**
+  ```
+  python tools/setup.py
+  ```
+  *(Atau klik ganda `setup.bat` di Windows / jalankan `./setup.sh` di macOS/Linux. Tambahkan `--uji-online` untuk sekaligus menguji koneksi TradingView & World Bank, atau `--cek` untuk memeriksa status tanpa memasang paket.)*
+
 ### 1. Di aplikasi AI (tanpa coding)
 
 1. Unduh file `.zip` tiap skill (folder `dist/`, atau buat sendiri: `python tools/buat_zip.py`).
@@ -85,11 +96,12 @@ python skills/baca-laporan-keuangan/scripts/visualisasi.py rasio.json --out visu
 
 ## Data emiten IDX (TradingView)
 
+Pastikan sudah menjalankan `/setup` (`python tools/setup.py`) sekali agar dependensi Node.js terpasang otomatis, lalu jalankan:
+
 ```
-cd skills/data-emiten/scripts && npm install        # sekali; butuh Node.js >= 20 & internet
-node tv_emiten.mjs daftar --cari tekstil --limit 15
-node tv_emiten.mjs ambil UNVR ICBP MYOR --out emiten.json
-python ringkas_emiten.py emiten.json --rasio ../../../rasio.json
+node skills/data-emiten/scripts/tv_emiten.mjs daftar --cari tekstil --limit 15
+node skills/data-emiten/scripts/tv_emiten.mjs ambil UNVR ICBP MYOR --out hasil/emiten.json
+python skills/data-emiten/scripts/ringkas_emiten.py hasil/emiten.json --rasio hasil/rasio.json
 ```
 
 > **Penting:** TradingView tidak menyediakan API data publik resmi. Skill ini memakai pustaka komunitas

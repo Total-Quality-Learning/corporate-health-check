@@ -62,11 +62,11 @@ Kecuali pengguna secara eksplisit berkata *"langsung jalankan dengan setelan baw
 
 Setiap kali pengguna meminta perbandingan dengan perusahaan Tbk (setelah konfirmasi pemilihan kode/sektor bila perlu):
 
-1. **Pastikan basis rasio perusahaan pengguna tersedia:**
+1. **Pastikan lingkungan & basis rasio perusahaan pengguna tersedia:**
+   - Jika `skills/data-emiten/scripts/node_modules/` belum ada, jalankan `/setup` (`python tools/setup.py`) terlebih dahulu agar seluruh dependensi Python & Node.js terpasang otomatis.
    - Jika pengguna sudah menyerahkan laporan keuangan namun belum diproses, jalankan Jalur A (`rasio.json`) atau Jalur B (`laporan.json`) terlebih dulu.
 2. **Tarik data emiten IDX:**
-   - Pastikan `node_modules/` sudah ada di `skills/data-emiten/scripts/`.
-   - `node skills/data-emiten/scripts/tv_emiten.mjs ambil <KODE1> <KODE2> ... --out emiten.json`
+   - `node skills/data-emiten/scripts/tv_emiten.mjs ambil <KODE1> <KODE2> ... --out hasil/emiten.json`
 3. **Hubungkan langsung ke rasio perusahaan pengguna:**
    - `ringkas_emiten.py --rasio` menerima **baik `rasio.json` (tahunan/interim) maupun `laporan.json` (bulanan)**:
      ```

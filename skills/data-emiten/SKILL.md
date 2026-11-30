@@ -9,7 +9,7 @@ Peserta cukup memilih perusahaan Tbk; skrip menarik datanya. **Sumber tidak resm
 
 ## Prasyarat
 
-- Node.js ≥ 20 dan akses internet. Sekali saja: `cd scripts && npm install`.
+- Node.js >= 20 dan akses internet. Jalankan `/setup` (`python tools/setup.py`) dari root repo agar seluruh dependensi (termasuk `npm install` di `skills/data-emiten/scripts/` dan folder kerja `hasil/`) terpasang otomatis sekali jalan.
 - Lingkungan AI tanpa akses internet (mis. sebagian sandbox eksekusi kode) tidak bisa memakai skill ini; sampaikan
   ke pengguna dan sarankan menjalankannya di komputer sendiri.
 

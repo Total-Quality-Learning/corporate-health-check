@@ -12,8 +12,29 @@
 // PERHATIAN: TradingView tidak menyediakan API data publik resmi. Pustaka ini memakai endpoint tidak resmi; data bisa
 // tertunda, berbeda dengan laporan keuangan resmi, atau berhenti tersedia. Gunakan secara wajar dan verifikasi angka
 // penting ke laporan keuangan resmi (idx.co.id / situs emiten) sebelum dipakai mengambil keputusan.
-import { getScreener } from '@mathieuc/tradingview';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+let _getScreener;
+async function muatTradingView() {
+  if (_getScreener) return _getScreener;
+  try {
+    const mod = await import('@mathieuc/tradingview');
+    _getScreener = mod.getScreener;
+    return _getScreener;
+  } catch (e) {
+    throw new Error(
+      'Paket @mathieuc/tradingview belum terpasang di skills/data-emiten/scripts/node_modules. ' +
+      'Jalankan /setup atau: python tools/setup.py (atau: cd skills/data-emiten/scripts && npm install).'
+    );
+  }
+}
+
+function tulisJson(targetPath, data) {
+  const dir = dirname(targetPath);
+  if (dir && dir !== '.') mkdirSync(dir, { recursive: true });
+  writeFileSync(targetPath, JSON.stringify(data, null, 1));
+}
 
 const KOLOM_PROFIL = ['name', 'description', 'sector', 'industry', 'currency', 'fundamental_currency_code', 'close', 'market_cap_basic'];
 const KOLOM_RIWAYAT = ['total_revenue_fy_h', 'gross_profit_fy_h', 'net_income_fy_h', 'total_assets_fy_h', 'total_debt_fy_h',
@@ -35,6 +56,7 @@ const SINONIM = {
 };
 const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
 async function screener(query, coba = 3) {
+  const getScreener = await muatTradingView();
   let galat;
   for (let i = 0; i < coba; i++) {
     try { return await getScreener({ market: 'indonesia', ...query }); }
@@ -87,7 +109,7 @@ async function main() {
     console.log(`| No | Kode | Nama | Industri | Kapitalisasi pasar |\n|---:|---|---|---|---:|`);
     semua.slice(0, n).forEach((e, i) => console.log(`| ${i + 1} | ${e.kode} | ${e.nama} | ${e.industri || '-'} | Rp${rupiah(e.kapitalisasi)} |`));
     console.log(`\n${Math.min(n, semua.length)} dari ${semua.length} emiten ditampilkan (urut kapitalisasi pasar). Sumber: TradingView (tidak resmi).`);
-    if (o.json) writeFileSync(o.json, JSON.stringify(semua, null, 1));
+    if (o.json) tulisJson(o.json, semua);
     return;
   }
   if (perintah === 'ambil') {
@@ -107,7 +129,7 @@ async function main() {
       tidak_ditemukan: hilang,
     };
     const out = o.out || 'emiten.json';
-    writeFileSync(out, JSON.stringify(hasil, null, 1));
+    tulisJson(out, hasil);
     console.log(`Data ${Object.keys(emiten).length} emiten ditulis ke ${out}.` + (hilang.length ? ` Tidak ditemukan: ${hilang.join(', ')}` : ''));
     console.log('Ringkas dengan: python scripts/ringkas_emiten.py ' + out);
     return;

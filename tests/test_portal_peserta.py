@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -292,6 +293,80 @@ class PortalPesertaTest(unittest.TestCase):
         self.assertEqual(st_k, 200, raw_k.decode("utf-8"))
         res_k = json.loads(raw_k.decode("utf-8"))
         self.assertIn("report-kombinasi.html", res_k["files"])
+
+    def test_paket_ai_web_gabungan_dan_peringatan_privasi(self):
+        st_info, _, raw_info = http_req(f"{self.base}/api/info")
+        self.assertEqual(st_info, 200)
+        info = json.loads(raw_info.decode("utf-8"))
+        self.assertGreaterEqual(len(info.get("ai_presets", [])), 4)
+
+        st_b, _, raw_b = http_req(
+            f"{self.base}/api/laporan-analisa",
+            {"sample_case": "02-distribusi-fmcg", "mode": "direksi", "samarkan": False},
+        )
+        self.assertEqual(st_b, 200, raw_b.decode("utf-8"))
+        res_b = json.loads(raw_b.decode("utf-8"))
+        self.assertIn("laporan-ringkas.md", res_b["files"])
+        self.assertIn("15 KPI Utama", res_b["ringkas_md"])
+
+        st_t, _, raw_t = http_req(
+            f"{self.base}/api/analisis-tahunan",
+            {"sample_case": "02-distribusi-fmcg", "gaya": "ringkas"},
+        )
+        self.assertEqual(st_t, 200, raw_t.decode("utf-8"))
+        res_t = json.loads(raw_t.decode("utf-8"))
+
+        st_ai, _, raw_ai = http_req(
+            f"{self.base}/api/paket-ai",
+            {
+                "preset": "konsultan",
+                "konteks": "Fokus rapat pada perbaikan piutang ritel modern.",
+                "sumber": {
+                    "laporan": {"job_id": res_b["job_id"], "file": "laporan.json"},
+                    "brief": {"job_id": res_t["job_id"], "file": "brief.md"},
+                    "gejala": {"job_id": res_t["job_id"], "file": "gejala.json"},
+                },
+            },
+        )
+        self.assertEqual(st_ai, 200, raw_ai.decode("utf-8"))
+        res_ai = json.loads(raw_ai.decode("utf-8"))
+        self.assertEqual(res_ai["preset"], "konsultan")
+        self.assertEqual(len(res_ai["modul_tercakup"]), 3)
+        self.assertEqual(res_ai["peringatan_privasi"], "")
+        self.assertIn("DILARANG", res_ai["prompt_lengkap"])
+        self.assertIn("piutang ritel modern", res_ai["prompt_lengkap"])
+        self.assertIn("paket-ai-web.md", res_ai["files"])
+
+        s_dl, _, dl_bytes = http_req(f"{self.base}/api/job/{res_ai['job_id']}/paket-ai-web.md")
+        self.assertEqual(s_dl, 200)
+        self.assertIn("CORPORATE HEALTH CHECK", dl_bytes.decode("utf-8"))
+
+        sample_json = ROOT / "sample-data/01-manufaktur-garmen/lk-tahunan.json"
+        b64 = base64.b64encode(sample_json.read_bytes()).decode("ascii")
+        st_u, _, raw_u = http_req(
+            f"{self.base}/api/analisis-tahunan",
+            {"file_name": "asli.json", "file_b64": b64, "samarkan": False},
+        )
+        self.assertEqual(st_u, 200, raw_u.decode("utf-8"))
+        res_u = json.loads(raw_u.decode("utf-8"))
+
+        st_ai2, _, raw_ai2 = http_req(
+            f"{self.base}/api/paket-ai",
+            {"preset": "direksi", "sumber": {"rasio": {"job_id": res_u["job_id"], "file": "rasio.json"}}},
+        )
+        self.assertEqual(st_ai2, 200, raw_ai2.decode("utf-8"))
+        res_ai2 = json.loads(raw_ai2.decode("utf-8"))
+        self.assertTrue(bool(res_ai2["peringatan_privasi"]))
+        self.assertIn("Samarkan angka", res_ai2["peringatan_privasi"])
+
+    def test_galat_internal_tetap_kembali_json_500(self):
+        with unittest.mock.patch.object(pp, "susun_paket_ai", side_effect=RuntimeError("simulasi galat internal")):
+            st, _, raw = http_req(f"{self.base}/api/paket-ai", {"preset": "direksi", "sumber": {}})
+        self.assertEqual(st, 500)
+        body = json.loads(raw.decode("utf-8"))
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["kode"], "GALAT_INTERNAL")
+        self.assertIn("simulasi galat internal", body["error"])
 
 
 if __name__ == "__main__":

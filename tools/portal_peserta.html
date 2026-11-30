@@ -135,6 +135,56 @@
     font-size: 0.84rem;
   }
   .btn-soft:hover { background: #e1ebf6; }
+  .btn-ai {
+    background: #b97d10;
+    color: #fff;
+    padding: 8px 14px;
+    font-size: 0.86rem;
+  }
+  .btn-ai:hover { background: #96640a; }
+  .btn-ai:disabled { opacity: 0.6; cursor: wait; }
+  .ai-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    margin: 10px 0 14px;
+    background: #fffaf0;
+    border: 1px solid #f0d7a0;
+    border-radius: 10px;
+  }
+  .ai-bar .ai-info { font-size: 0.84rem; color: #5c4308; }
+  .ai-bar .ai-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ai-mod-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.88rem;
+  }
+  .ai-mod-row label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 9999;
+    background: #10375c;
+    color: #fff;
+    padding: 12px 16px;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(16, 35, 65, 0.25);
+    font-size: 0.88rem;
+    max-width: 380px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+    transition: all 0.2s ease;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
   .muted { color: var(--muted); font-size: 0.85rem; }
   .alert {
     padding: 12px 14px;
@@ -230,7 +280,7 @@
       <h1>Corporate Health Check — Portal Peserta</h1>
       <p>Angka dihitung deterministik oleh skrip Python; AI hanya menyusun narasi. Neraca tidak seimbang otomatis dihentikan.</p>
     </div>
-    <div class="pill-badge">Mode Lokal &amp; Offline-Ready</div>
+    <div class="pill-badge">Portal Kelas &middot; Siap Kirim ke AI Web</div>
   </div>
 </header>
 
@@ -243,7 +293,7 @@
     <button data-tab="emiten">5. Benchmark Emiten IDX</button>
     <button data-tab="sdm">6. Efisiensi SDM &amp; Budget</button>
     <button data-tab="kombinasi">7. Report Kombinasi</button>
-    <button data-tab="panduan">8. Template &amp; Panduan AI</button>
+    <button data-tab="panduan">8. Kirim ke AI Web &amp; Template</button>
   </nav>
 
   <!-- TAB 1: LAPORAN ANALISA BULANAN -->
@@ -637,8 +687,35 @@ Keuangan &amp; Umum: 22</textarea>
     </div>
   </section>
 
-  <!-- TAB 8: TEMPLATE & PANDUAN -->
+  <!-- TAB 8: KIRIM KE AI WEB & TEMPLATE -->
   <section id="tab-panduan" class="panel">
+    <div class="grid-2" style="margin-bottom:18px;">
+      <div class="card">
+        <h2>Kirim Hasil ke AI Web (ChatGPT / Gemini / Claude / DeepSeek)</h2>
+        <p class="muted">Gabungkan hasil modul yang sudah Anda hitung di portal ini menjadi <strong>1 paket Prompt + Data Tervalidasi</strong> siap tempel atau diunggah ke website AI mana pun (termasuk akun gratis).</p>
+        <h3>1. Pilih Modul yang Sudah Dijalankan</h3>
+        <div id="ai-modul-list" style="margin-bottom:12px;"></div>
+        <label class="field">2. Pilih Tujuan / Gaya Prompt AI
+          <select id="ai-preset" onchange="perbaruiDeskripsiPreset()"></select>
+        </label>
+        <p class="muted" id="ai-preset-desc" style="margin-top:-6px; margin-bottom:12px;"></p>
+        <label class="field">3. Konteks Bisnis / Fokus Rapat (opsional)
+          <textarea id="ai-konteks" rows="3" style="width:100%; border:1px solid var(--line); border-radius:8px; padding:8px; font-family:inherit;" placeholder="Contoh: Perusahaan distribusi FMCG di Jawa Timur, fokus rapat pada perpanjangan plafon kredit dan perbaikan piutang ritel modern."></textarea>
+        </label>
+        <button class="btn btn-primary" id="ai-run" onclick="susunPaketAiGabungan()">Susun Paket Prompt + Data untuk AI Web</button>
+      </div>
+      <div class="card" id="ai-result">
+        <h2>Paket Siap Tempel untuk AI Web</h2>
+        <p class="muted">Jalankan minimal 1 modul (Tab 1-7), pilih modul dan tujuan di sebelah kiri, lalu klik <strong>Susun Paket Prompt + Data untuk AI Web</strong>. Anda bisa langsung menyalin ke clipboard atau mengunduh file <code>paket-ai-web.md</code> untuk diunggah ke ChatGPT, Gemini, Claude, atau DeepSeek.</p>
+        <div class="dl-bar">
+          <a class="btn btn-soft" href="https://chatgpt.com/" target="_blank" rel="noopener">Buka ChatGPT Web</a>
+          <a class="btn btn-soft" href="https://gemini.google.com/" target="_blank" rel="noopener">Buka Gemini Web</a>
+          <a class="btn btn-soft" href="https://claude.ai/" target="_blank" rel="noopener">Buka Claude Web</a>
+          <a class="btn btn-soft" href="https://chat.deepseek.com/" target="_blank" rel="noopener">Buka DeepSeek Web</a>
+        </div>
+      </div>
+    </div>
+
     <div class="grid-2" style="grid-template-columns: 1fr 1fr;">
       <div class="card">
         <h2>Unduh Template Resmi</h2>
@@ -653,21 +730,18 @@ Keuangan &amp; Umum: 22</textarea>
         </ul>
       </div>
       <div class="card">
-        <h2>Alur Kerja Aman dengan AI</h2>
+        <h2>Alur 3 Langkah Peserta Kelas (Tanpa Install Apa Pun)</h2>
         <ol class="muted" style="padding-left:18px;">
-          <li><strong>Isi template Excel</strong> dengan laporan keuangan perusahaan Anda.</li>
-          <li><strong>Jalankan di portal ini</strong> dengan mencentang opsi <strong>Samarkan angka</strong>.</li>
-          <li>Periksa status validasi neraca &amp; rasio secara deterministik (bukan dihitung AI).</li>
-          <li>Unduh file <code>lk-samaran.json</code> / <code>rasio.md</code> / <code>gejala.md</code> lalu tempelkan ke asisten AI pilihan Anda (ChatGPT, Claude, Gemini) untuk menyusun narasi rapat direksi tanpa membocorkan nilai rupiah asli.</li>
+          <li><strong>Hitung di Portal ini (Deterministik)</strong>: pilih data contoh fiktif atau unggah file Excel/CSV Anda. Centang <strong>Samarkan angka</strong> jika memakai data asli perusahaan.</li>
+          <li><strong>Salin / Unduh Paket AI</strong>: klik tombol emas <strong>Salin Prompt + Data untuk AI Web</strong> di hasil tiap tab, atau gabungkan beberapa modul sekaligus di atas.</li>
+          <li><strong>Diskusi di AI Web Favorit Anda</strong>: buka ChatGPT, Gemini, Claude, atau DeepSeek di tab baru &rarr; tekan <code>Ctrl+V</code> (atau unggah <code>paket-ai-web.md</code>) &rarr; kirim! AI akan menganalisis tanpa mengarang angka.</li>
         </ol>
-        <h3>Contoh Prompt untuk Asisten AI</h3>
-        <pre class="md-view" id="prompt-contoh">Saya melampirkan hasil rasio dan red flag operasional perusahaan (angka sudah disamarkan).
-Tolong susun 3 poin keputusan utama untuk rapat direksi beserta 5 pertanyaan verifikasi untuk tim operasional, tanpa mengubah atau menghitung ulang angka dari data terlampir.</pre>
-        <button class="btn btn-soft" onclick="salinTeks('prompt-contoh')">Salin Contoh Prompt</button>
       </div>
     </div>
   </section>
 </main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <footer>
   Alat bantu analisis, bukan nasihat investasi atau hasil audit. Angka bergantung pada kebenaran data input.<br>
@@ -679,9 +753,11 @@ const STATE = {
   cases: [],
   pertanyaan: [],
   templates: [],
+  aiPresets: [],
   fitur: {},
   jobs: {
     laporan: null,
+    brief: null,
     rasio: null,
     gejala: null,
     kesiapan: null,
@@ -689,8 +765,10 @@ const STATE = {
     ekonomi: null,
     emiten: null,
     sdm: null,
+    kombinasi: null,
   },
   skenarioMakroTerakhir: null,
+  paketAiTerakhir: "",
 };
 
 function esc(s) {
@@ -769,6 +847,19 @@ function sumberRasioAktif() {
   return null;
 }
 
+const AI_MODUL_LIST = [
+  ["laporan", "1. Laporan Direksi Bulanan"],
+  ["brief", "2a. Board Brief Tahunan"],
+  ["rasio", "2b. Rasio Keuangan Tahunan (28 Rasio)"],
+  ["gejala", "2c. Red Flag Operasional"],
+  ["kesiapan", "2d. Skor Kesiapan Data & Sistem"],
+  ["uji_kas", "3. Uji Ketahanan Kas (Stress Test)"],
+  ["ekonomi", "4. Risiko Ekonomi Daerah"],
+  ["emiten", "5. Benchmark Emiten IDX"],
+  ["sdm", "6. Efisiensi SDM & Budget"],
+  ["kombinasi", "7. Report Kombinasi Terintegrasi"],
+];
+
 function perbaruiStatusModul() {
   const src = sumberRasioAktif();
   ["e-rasio-status", "em-rasio-status", "sdm-rasio-status"].forEach(id => {
@@ -804,6 +895,188 @@ function perbaruiStatusModul() {
       </div>`;
     }).join("");
   }
+  const aiListEl = document.getElementById("ai-modul-list");
+  if (aiListEl) {
+    const prevState = {};
+    aiListEl.querySelectorAll('input[type="checkbox"]').forEach(c => {
+      prevState[c.value] = { checked: c.checked, disabled: c.disabled };
+    });
+    let adaSiap = false;
+    aiListEl.innerHTML = AI_MODUL_LIST.map(([k, lbl]) => {
+      const ada = Boolean(STATE.jobs[k]);
+      if (ada) adaSiap = true;
+      const prev = prevState[k];
+      const baruAktif = !prev || prev.disabled;
+      const checked = ada && (baruAktif || prev.checked);
+      return `<div class="ai-mod-row">
+        <label style="${ada ? "" : "opacity:0.55;"}">
+          <input type="checkbox" name="ai-mod" value="${esc(k)}" ${ada ? "" : "disabled"} ${checked ? "checked" : ""}>
+          <span>${esc(lbl)}</span>
+        </label>
+        <span>${ada ? '<span class="tag tag-aman">Siap</span>' : '<span class="muted">Belum dijalankan</span>'}</span>
+      </div>`;
+    }).join("") + (!adaSiap ? '<div class="alert alert-warn" style="margin-top:8px">Belum ada modul yang dijalankan. Mulai dari <strong>Tab 1 (Bulanan)</strong> atau <strong>Tab 2 (Tahunan)</strong> terlebih dahulu.</div>' : "");
+  }
+}
+
+let _toastTimer = null;
+function tampilkanToast(pesan) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = pesan;
+  el.classList.add("show");
+  if (_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+async function salinString(teks) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(teks);
+      return true;
+    }
+  } catch (_) {}
+  const ta = document.createElement("textarea");
+  ta.value = teks;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) {}
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function renderAiQuickBar(modulKeys, judul) {
+  const keysStr = esc(modulKeys.join(","));
+  return `
+    <div class="ai-bar">
+      <div class="ai-info"><strong>Lanjut diskusi di AI Web?</strong> Bawa angka tervalidasi <em>${esc(judul)}</em> ke ChatGPT, Gemini, Claude, atau DeepSeek.</div>
+      <div class="ai-actions">
+        <button type="button" class="btn btn-ai" onclick="salinCepatKeAi('${keysStr}', this)">Salin Prompt + Data untuk AI Web</button>
+        <button type="button" class="btn btn-soft" onclick="bukaTabAiDengan('${keysStr}')">Atur Prompt / Gabung Modul &rarr;</button>
+      </div>
+    </div>`;
+}
+
+async function salinCepatKeAi(keysCsv, btn) {
+  const keys = keysCsv.split(",").filter(Boolean);
+  const sumber = {};
+  keys.forEach(k => { if (STATE.jobs[k]) sumber[k] = STATE.jobs[k]; });
+  if (!Object.keys(sumber).length) {
+    tampilkanToast("Data modul belum tersedia. Jalankan analisis terlebih dahulu.");
+    return;
+  }
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Menyusun paket AI...";
+  try {
+    const data = await postApi("/api/paket-ai", { preset: "direksi", sumber });
+    STATE.paketAiTerakhir = data.prompt_lengkap;
+    const ok = await salinString(data.prompt_lengkap);
+    if (ok) {
+      btn.textContent = "Tersalin! Tempel di AI Web";
+      tampilkanToast(
+        data.peringatan_privasi
+          ? "Tersalin! Catatan: data asli belum disamarkan."
+          : `Paket AI tersalin (${data.jumlah_karakter.toLocaleString("id-ID")} karakter). Tekan Ctrl+V di ChatGPT / Gemini / Claude.`
+      );
+      setTimeout(() => { btn.textContent = orig; }, 2600);
+    } else {
+      tampilkanToast("Browser menolak salin otomatis. Buka Tab 8 untuk menyalin/unduh paket-ai-web.md.");
+      bukaTabAiDengan(keysCsv);
+    }
+  } catch (err) {
+    tampilkanToast("Gagal menyusun paket AI: " + err.message);
+    btn.textContent = orig;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function bukaTabAiDengan(keysCsv) {
+  const target = new Set(keysCsv.split(",").filter(Boolean));
+  aktifkanTab("panduan");
+  document.querySelectorAll('#ai-modul-list input[name="ai-mod"]').forEach(cb => {
+    if (!cb.disabled) cb.checked = target.has(cb.value);
+  });
+  susunPaketAiGabungan();
+}
+
+function perbaruiDeskripsiPreset() {
+  const sel = document.getElementById("ai-preset");
+  const desc = document.getElementById("ai-preset-desc");
+  if (!sel || !desc) return;
+  const p = STATE.aiPresets.find(x => x.id === sel.value);
+  desc.textContent = p ? p.deskripsi : "";
+}
+
+async function susunPaketAiGabungan() {
+  const btn = document.getElementById("ai-run");
+  const out = document.getElementById("ai-result");
+  const terpilih = Array.from(document.querySelectorAll('#ai-modul-list input[name="ai-mod"]:checked')).map(c => c.value);
+  const sumber = {};
+  terpilih.forEach(k => { if (STATE.jobs[k]) sumber[k] = STATE.jobs[k]; });
+  if (!Object.keys(sumber).length) {
+    out.innerHTML = '<h2>Paket Siap Tempel untuk AI Web</h2><div class="alert alert-warn">Pilih minimal 1 modul yang sudah dijalankan di sebelah kiri (atau jalankan Tab 1 / Tab 2 terlebih dahulu).</div>';
+    return;
+  }
+  btn.disabled = true;
+  out.innerHTML = '<h2>Paket Siap Tempel untuk AI Web</h2><p class="muted">Menyusun paket prompt + data tervalidasi...</p>';
+  try {
+    const data = await postApi("/api/paket-ai", {
+      preset: document.getElementById("ai-preset").value || "direksi",
+      konteks: document.getElementById("ai-konteks").value.trim(),
+      sumber,
+    });
+    STATE.paketAiTerakhir = data.prompt_lengkap;
+    const dlUrl = `/api/job/${esc(data.job_id)}/paket-ai-web.md`;
+    const warnPriv = data.peringatan_privasi
+      ? `<div class="alert alert-warn"><strong>Catatan Privasi:</strong> ${esc(data.peringatan_privasi)}</div>` : "";
+    const warnPanjang = data.jumlah_karakter > 25000
+      ? `<div class="alert alert-warn">Paket cukup panjang (${data.jumlah_karakter.toLocaleString("id-ID")} karakter). Jika AI web menolak paste teks panjang, klik <strong>Unduh paket-ai-web.md</strong> lalu unggah sebagai lampiran file di ChatGPT / Gemini / Claude.</div>` : "";
+    out.innerHTML = `
+      <div class="head-row">
+        <h2>Paket AI Web Siap (${esc(data.preset_label)})</h2>
+        <span class="tag tag-aman">${data.modul_tercakup.length} Modul</span>
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box"><div class="lbl">Modul Tercakup</div><div class="val">${data.modul_tercakup.length}</div></div>
+        <div class="kpi-box"><div class="lbl">Panjang Teks</div><div class="val">${data.jumlah_karakter.toLocaleString("id-ID")} kar</div></div>
+        <div class="kpi-box"><div class="lbl">Estimasi Token</div><div class="val">~${data.estimasi_token.toLocaleString("id-ID")}</div></div>
+      </div>
+      ${warnPriv}
+      ${warnPanjang}
+      <div class="dl-bar">
+        <button type="button" class="btn btn-ai" onclick="salinPaketAiTerakhir()">Salin Semua ke Clipboard</button>
+        <a class="btn btn-soft" href="${dlUrl}" download="paket-ai-web.md">Unduh paket-ai-web.md (untuk Upload)</a>
+      </div>
+      <div class="dl-bar">
+        <a class="btn btn-soft" href="https://chatgpt.com/" target="_blank" rel="noopener">Buka ChatGPT</a>
+        <a class="btn btn-soft" href="https://gemini.google.com/" target="_blank" rel="noopener">Buka Gemini</a>
+        <a class="btn btn-soft" href="https://claude.ai/" target="_blank" rel="noopener">Buka Claude</a>
+        <a class="btn btn-soft" href="https://chat.deepseek.com/" target="_blank" rel="noopener">Buka DeepSeek</a>
+      </div>
+      <details class="box" open>
+        <summary>Pratinjau Paket Prompt + Data (siap Ctrl+V)</summary>
+        <pre class="md-view" id="ai-preview-text">${esc(data.prompt_lengkap)}</pre>
+      </details>
+    `;
+  } catch (err) {
+    out.innerHTML = `<h2>Gagal Menyusun Paket AI</h2><div class="alert alert-err">${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function salinPaketAiTerakhir() {
+  if (!STATE.paketAiTerakhir) return;
+  const ok = await salinString(STATE.paketAiTerakhir);
+  tampilkanToast(ok
+    ? "Paket Prompt + Data tersalin! Buka ChatGPT / Gemini / Claude lalu tekan Ctrl+V."
+    : "Salin otomatis diblokir browser. Gunakan tombol Unduh paket-ai-web.md.");
 }
 
 async function postApi(url, payload) {
@@ -812,7 +1085,13 @@ async function postApi(url, payload) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   });
-  const data = await res.json();
+  const teks = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(teks);
+  } catch (_) {
+    throw new Error(`Respons server bukan JSON (HTTP ${res.status}). Pastikan portal dijalankan lewat 'python tools/portal_peserta.py'.`);
+  }
   if (!res.ok || !data.ok) {
     throw new Error(data.error || ("Permintaan gagal (" + res.status + ")"));
   }
@@ -867,6 +1146,7 @@ async function jalankanBulanan() {
         <div class="kpi-box"><div class="lbl">Tingkat Data</div><div class="val">${esc(r.meta?.tingkat_data || "-")}</div></div>
       </div>
       <div class="alert alert-ok"><strong>Putusan:</strong> ${esc(r.putusan?.teks || "-")}</div>
+      ${renderAiQuickBar(["laporan"], "Laporan Direksi Bulanan")}
       ${renderDownloadBar(data.job_id, data.files)}
       <details class="box">
         <summary>Ringkasan Cerita Utama (${(r.cerita || []).length} temuan)</summary>
@@ -910,6 +1190,7 @@ async function jalankanTahunan() {
       samarkan: document.getElementById("t-samarkan").checked,
       kesiapan,
     });
+    STATE.jobs.brief = { job_id: data.job_id, file: "brief.md" };
     STATE.jobs.rasio = { job_id: data.job_id, file: "rasio.json" };
     STATE.jobs.gejala = { job_id: data.job_id, file: "gejala.json" };
     if ((data.files || []).includes("kesiapan.json")) {
@@ -922,6 +1203,7 @@ async function jalankanTahunan() {
     const visualUrl = `/api/job/${esc(data.job_id)}/visual.html`;
     const warnHtml = (data.peringatan && data.peringatan.length)
       ? `<div class="alert alert-warn"><strong>Peringatan:</strong>\n${esc(data.peringatan.join("\n"))}</div>` : "";
+    const modTahunan = ["brief", "rasio", "gejala", ...(STATE.jobs.kesiapan ? ["kesiapan"] : [])];
     out.innerHTML = `
       <div class="head-row">
         <h2>${esc(data.meta?.perusahaan || "Analisis Tahunan")}</h2>
@@ -931,6 +1213,7 @@ async function jalankanTahunan() {
         </div>
       </div>
       ${warnHtml}
+      ${renderAiQuickBar(modTahunan, "LK Tahunan, Rasio & Red Flag")}
       ${renderDownloadBar(data.job_id, data.files)}
       <div class="subtabs">
         <button class="active" onclick="pilihSubtab('t-result', 'tv-brief', this)">Board Brief (HTML)</button>
@@ -1011,6 +1294,7 @@ async function jalankanUjiKas() {
         <div class="kpi-box"><div class="lbl">Kas Minimum</div><div class="val">${fmtAngka(d.kas_minimum)}</div></div>
         <div class="kpi-box"><div class="lbl">Horizon</div><div class="val">${esc(d.horizon)} bulan</div></div>
       </div>
+      ${renderAiQuickBar(["uji_kas"], "Stress Test Kas")}
       ${renderDownloadBar(data.job_id, data.files)}
       <table class="data">
         <thead><tr><th>Skenario</th><th class="num">Kas Terendah</th><th class="num">Kas Akhir</th><th>Di Bawah Min</th><th class="num">DSCR</th><th>Status</th></tr></thead>
@@ -1077,6 +1361,7 @@ async function jalankanEkonomi() {
         <h2>Risiko Makro: ${esc(data.data?.daerah || "Daerah")}</h2>
         ${tombolKas}
       </div>
+      ${renderAiQuickBar(["ekonomi"], "Risiko Ekonomi Daerah")}
       ${renderDownloadBar(data.job_id, data.files)}
       ${risikoHtml ? `<table class="data"><thead><tr><th>Aspek</th><th>Tingkat</th><th>Paparan &amp; Dampak</th></tr></thead><tbody>${risikoHtml}</tbody></table>` : ""}
       <details class="box" open>
@@ -1164,6 +1449,7 @@ async function bandingkanEmiten() {
     perbaruiStatusModul();
     out.innerHTML = `
       <h2>Benchmark Emiten IDX</h2>
+      ${renderAiQuickBar(["emiten"], "Benchmark Emiten IDX")}
       ${renderDownloadBar(data.job_id, data.files)}
       <pre class="md-view">${esc(data.md)}</pre>
     `;
@@ -1213,6 +1499,7 @@ async function jalankanSdm() {
     perbaruiStatusModul();
     out.innerHTML = `
       <h2>Efisiensi SDM &amp; KPI Budgeting</h2>
+      ${renderAiQuickBar(["sdm"], "Efisiensi SDM & KPI Budgeting")}
       ${renderDownloadBar(data.job_id, data.files)}
       <pre class="md-view">${esc(data.md)}</pre>
     `;
@@ -1238,12 +1525,15 @@ async function jalankanKombinasi() {
       catatan: document.getElementById("komb-catatan").value.trim(),
       sumber,
     });
+    STATE.jobs.kombinasi = { job_id: data.job_id, file: "report-kombinasi.md" };
+    perbaruiStatusModul();
     const htmlUrl = `/api/job/${esc(data.job_id)}/report-kombinasi.html`;
     out.innerHTML = `
       <div class="head-row">
         <h2>Report Kombinasi Siap</h2>
         <a class="btn btn-soft" href="${htmlUrl}" target="_blank" rel="noopener">Buka Layar Penuh / Cetak PDF</a>
       </div>
+      ${renderAiQuickBar(["kombinasi"], "Report Kombinasi Direksi")}
       ${renderDownloadBar(data.job_id, data.files)}
       <iframe class="preview" src="${htmlUrl}" title="Pratinjau Report Kombinasi"></iframe>
     `;
@@ -1254,9 +1544,11 @@ async function jalankanKombinasi() {
   }
 }
 
-function salinTeks(elId) {
-  const teks = document.getElementById(elId).textContent;
-  navigator.clipboard?.writeText(teks);
+async function salinTeks(elId) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const ok = await salinString(el.textContent);
+  tampilkanToast(ok ? "Teks tersalin ke clipboard." : "Gagal menyalin teks.");
 }
 
 async function muatInfo() {
@@ -1265,7 +1557,16 @@ async function muatInfo() {
   STATE.cases = info.cases || [];
   STATE.pertanyaan = info.pertanyaan_kesiapan || [];
   STATE.templates = info.templates || [];
+  STATE.aiPresets = info.ai_presets || [];
   STATE.fitur = info.fitur || {};
+
+  const aiSel = document.getElementById("ai-preset");
+  if (aiSel && STATE.aiPresets.length) {
+    aiSel.innerHTML = STATE.aiPresets.map(p =>
+      `<option value="${esc(p.id)}">${esc(p.label)}</option>`
+    ).join("");
+    perbaruiDeskripsiPreset();
+  }
 
   ["b-case", "t-case", "k-case", "s-case"].forEach(id => {
     const sel = document.getElementById(id);

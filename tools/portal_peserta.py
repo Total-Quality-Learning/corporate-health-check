@@ -32,6 +32,7 @@ from collections import OrderedDict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,8 +41,55 @@ SAMPLE = ROOT / "sample-data"
 HTML_FILE = Path(__file__).resolve().parent / "portal_peserta.html"
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
-MAX_JOBS = 40
+MAX_JOBS = 200
 JOB_ID_RE = re.compile(r"^[a-f0-9]{12}$")
+
+PRESET_PROMPT_AI: dict[str, dict[str, str]] = {
+    "direksi": {
+        "label": "Rapat Direksi & Putusan 10 Detik",
+        "deskripsi": "Ringkasan eksekutif lapang, 3 keputusan prioritas, dan 5 pertanyaan verifikasi untuk tim operasional.",
+        "tugas": (
+            "Susun bahan keputusan untuk Rapat Direksi berdasarkan data tervalidasi di bawah ini:\n"
+            "1. **Putusan 10 Detik**: 1 paragraf tegas tentang kondisi utama perusahaan saat ini.\n"
+            "2. **3 Temuan Terpenting** (hubungkan Laba Rugi, Neraca, dan Arus Kas; sertakan angka pembanding periode lalu/target bila ada).\n"
+            "3. **3 Keputusan Prioritas Direksi** untuk 30-90 hari ke depan (siapa PIC, apa dampaknya ke kas/laba).\n"
+            "4. **5 Pertanyaan Tajam untuk Tim Operasional** lengkap dengan data pembukti apa yang harus mereka bawa.\n"
+            "5. **Hal yang Masih PERLU DATA**: daftar singkat poin yang tidak boleh ditebak."
+        ),
+    },
+    "redflag": {
+        "label": "Bedah Red Flag & Rencana Perbaikan",
+        "deskripsi": "Mengurai gejala merah/kuning menjadi hipotesis akar masalah operasional dan rencana aksi 30-60-90 hari.",
+        "tugas": (
+            "Lakukan bedah mendalam atas gejala merah/kuning dan titik rawan pada data tervalidasi di bawah ini:\n"
+            "1. **Peta Gejala Utama** diurutkan dari risiko terbesar terhadap kas dan kelangsungan usaha.\n"
+            "2. **Kemungkinan Penyebab Operasional** yang realistis sesuai model bisnis (bedakan mana fakta dari data vs hipotesis yang perlu dicek).\n"
+            "3. **Checklist Data Pembukti** yang wajib diminta dari Finance, Sales, Gudang, dan Produksi.\n"
+            "4. **Rencana Aksi 30-60-90 Hari** lengkap dengan indikator keberhasilan (KPI) yang terukur."
+        ),
+    },
+    "konsultan": {
+        "label": "Mode Konsultan Interaktif (Tanya-Jawab)",
+        "deskripsi": "AI berperan sebagai Penasihat Direksi: merangkum sinyal awal lalu mengajukan 3 pertanyaan konteks sebelum memberi rekomendasi final.",
+        "tugas": (
+            "Bertindaklah sebagai **Penasihat Keuangan & Strategi Direksi** yang interaktif (bukan laporan satu arah):\n"
+            "1. Berikan **bacaan awal singkat** (maksimal 5 poin) mengenai sinyal paling mencolok dari data tervalidasi di bawah.\n"
+            "2. Jangan langsung menebak penyebab internal yang tidak ada di data — ajukan **3 sampai 4 pertanyaan klarifikasi paling penting** kepada saya "
+            "(tentang model bisnis, kendala operasional, target rapat, atau batasan bank/kas).\n"
+            "3. Setelah saya menjawab pertanyaan tersebut pada pesan berikutnya, baru susun rekomendasi keputusan dan skenario perbaikan yang spesifik."
+        ),
+    },
+    "slide": {
+        "label": "Kerangka Slide Presentasi Direksi",
+        "deskripsi": "Menyusun struktur 6-8 slide siap pakai (judul pesan utama, poin ringkas, saran grafik visual, dan catatan presenter).",
+        "tugas": (
+            "Ubah data tervalidasi di bawah ini menjadi **kerangka presentasi Rapat Direksi (6-8 slide)** yang mudah dipindai:\n"
+            "- Untuk setiap slide, tuliskan: **Judul Pesan Utama** (action title), **3-4 poin ringkas berbasis angka**, "
+            "**Saran Visual/Grafik** (mis. waterfall jembatan kas, perbandingan tren, atau peta risiko), dan **Catatan Pembicara (1-2 kalimat)**.\n"
+            "- Hindari slide yang penuh deretan angka mentah; fokus pada narasi keputusan."
+        ),
+    },
+}
 
 TEMPLATES = {
     "template-lk.xlsx": SK / "baca-laporan-keuangan" / "templates" / "template-lk.xlsx",
@@ -106,6 +154,10 @@ def info_aplikasi() -> dict:
             "report_kombinasi": (ROOT / "tools" / "susun_report_kombinasi.py").is_file(),
             "emiten_node": bool(shutil.which("node")) and (SK / "data-emiten" / "scripts" / "node_modules").is_dir(),
         },
+        "ai_presets": [
+            {"id": k, "label": v["label"], "deskripsi": v["deskripsi"]}
+            for k, v in PRESET_PROMPT_AI.items()
+        ],
     }
 
 
@@ -121,7 +173,7 @@ class JobStore:
         self.base_dir.mkdir(parents=True, exist_ok=True)
         self.max_jobs = max_jobs
         self._lock = threading.Lock()
-        self._jobs: OrderedDict[str, tuple[Path, set[str]]] = OrderedDict()
+        self._jobs: OrderedDict[str, tuple[Path, set[str], dict[str, Any]]] = OrderedDict()
 
     def buat_job(self) -> tuple[str, Path]:
         job_id = uuid.uuid4().hex[:12]
@@ -129,12 +181,12 @@ class JobStore:
         job_dir.mkdir(parents=True, exist_ok=True)
         return job_id, job_dir
 
-    def daftarkan(self, job_id: str, job_dir: Path, files: list[str]) -> None:
+    def daftarkan(self, job_id: str, job_dir: Path, files: list[str], meta: dict[str, Any] | None = None) -> None:
         with self._lock:
-            self._jobs[job_id] = (job_dir, set(files))
+            self._jobs[job_id] = (job_dir, set(files), dict(meta or {}))
             self._jobs.move_to_end(job_id)
             while len(self._jobs) > self.max_jobs:
-                _, (old_dir, _) = self._jobs.popitem(last=False)
+                _, (old_dir, _, _) = self._jobs.popitem(last=False)
                 shutil.rmtree(old_dir, ignore_errors=True)
 
     def ambil_file(self, job_id: str, filename: str) -> Path | None:
@@ -144,11 +196,20 @@ class JobStore:
             entri = self._jobs.get(job_id)
             if not entri:
                 return None
-            job_dir, allowed = entri
+            job_dir, allowed, _ = entri
             if filename not in allowed:
                 return None
             p = job_dir / filename
             return p if p.is_file() else None
+
+    def ambil_meta(self, job_id: str) -> dict[str, Any]:
+        if not JOB_ID_RE.fullmatch(job_id):
+            return {}
+        with self._lock:
+            entri = self._jobs.get(job_id)
+            if not entri:
+                return {}
+            return dict(entri[2])
 
     def tutup(self) -> None:
         if self._own_tmp is not None:
@@ -259,6 +320,92 @@ def _konversi_input_jika_perlu(
     return out_path, [out_path.name], None
 
 
+def ringkas_laporan_md(vm: dict) -> str:
+    """Susun ringkasan Markdown padat dari laporan.json agar nyaman dibaca AI Web."""
+    meta = vm.get("meta") or {}
+    per = vm.get("periode") or {}
+    skor = vm.get("skor") or {}
+    put = vm.get("putusan") or {}
+    lines: list[str] = [
+        f"# Ringkasan Laporan Direksi — {meta.get('perusahaan', 'Perusahaan')}",
+        "",
+        f"- **Industri**: {meta.get('industri') or '-'}",
+        f"- **Periode aktif**: {meta.get('bulan_aktif') or per.get('month', {}).get('label') or '-'}",
+        f"- **Satuan**: {meta.get('satuan') or '-'}",
+        f"- **Tingkat data**: {meta.get('tingkat_data') or '-'}",
+        f"- **Status penyamaran**: {'Disamarkan (unit samaran)' if meta.get('samaran') else (meta.get('label_data') or 'Angka asli')}",
+        "",
+        "## Skor & Putusan Eksekutif",
+    ]
+    for kunci, lbl in (("month", "Bulan Aktif"), ("quarter", "Kuartal"), ("ytd", "YTD")):
+        sk = skor.get(kunci) or {}
+        pt = put.get(kunci) or {}
+        if sk or pt:
+            lines.append(
+                f"- **{lbl}**: Grade **{sk.get('grade', '-')}** ({sk.get('nilai', '-')}/100) — {pt.get('teks', '-')}"
+            )
+
+    cerita = vm.get("cerita") or []
+    if cerita:
+        lines += ["", "## Cerita Utama & Sinyal Risiko"]
+        for c in cerita:
+            lines.append(
+                f"- **[{str(c.get('sev', '-')).upper()}] {c.get('judul', '')}** ({c.get('kind', '')}): "
+                f"{c.get('fakta', '')} | Penyebab: {c.get('penyebab', '')}"
+            )
+
+    kpi_prev = ((vm.get("kpi") or {}).get("month") or {}).get("prev") or []
+    kpi_yoy_map = {k.get("key"): k for k in (((vm.get("kpi") or {}).get("month") or {}).get("yoy") or [])}
+    kpi_tgt_map = {k.get("key"): k for k in (((vm.get("kpi") or {}).get("month") or {}).get("target") or [])}
+    if kpi_prev:
+        lines += [
+            "",
+            "## 15 KPI Utama (Bulan Aktif vs Bulan Lalu, YoY, & Target)",
+            "| KPI | Nilai | vs Bln Lalu | vs YoY | vs Target | Status |",
+            "|---|---:|---:|---:|---:|---|",
+        ]
+        for k in kpi_prev:
+            key = k.get("key")
+            ky = kpi_yoy_map.get(key) or {}
+            kt = kpi_tgt_map.get(key) or {}
+            lines.append(
+                f"| {k.get('nama', '-')} | {k.get('cur', '-')} | {k.get('delta', '-')} "
+                f"| {ky.get('delta', '-')} | {kt.get('delta', '-')} | {str(k.get('status', '-')).upper()} |"
+            )
+
+    jemb = (vm.get("jembatan") or {}).get("month") or []
+    if jemb:
+        lines += ["", "## Jembatan Laba ke Arus Kas Operasi (Bulan Aktif)"]
+        lines.append(" | ".join(f"{it.get('label', '-')}: {it.get('teks', '-')}" for it in jemb))
+
+    uji_rows = (vm.get("uji") or {}).get("rows") or []
+    if uji_rows:
+        lines += [
+            "",
+            "## Ringkasan Uji Ketahanan Kas Bawaan",
+            "| Skenario | Dampak Kas | Kas Akhir | Ketahanan | Status |",
+            "|---|---:|---:|---:|---|",
+        ]
+        for r in uji_rows:
+            lines.append(
+                f"| {r.get('nama', '-')} | {r.get('dampak', '-')} | {r.get('kas_akhir', '-')} "
+                f"| {r.get('tahan', '-')} | {str(r.get('status', '-')).upper()} |"
+            )
+
+    kel = vm.get("kelengkapan") or []
+    kosong = [k.get("bagian") for k in kel if not k.get("ada")]
+    if kosong:
+        lines += ["", "## Bagian PERLU DATA (Belum Tersedia di File Input)"]
+        for b in kosong:
+            lines.append(f"- {b}")
+
+    return "\n".join(lines).strip() + "\n"
+
+
+def _sumber_asli_belum_samaran(payload: dict, samarkan: bool = False) -> bool:
+    return (not bool((payload.get("sample_case") or "").strip())) and (not samarkan)
+
+
 def jalankan_laporan_analisa(store: JobStore, payload: dict) -> tuple[int, dict]:
     """Jalankan alur laporan-analisa (opsional konversi bebas & samarkan terlebih dulu)."""
     job_id, job_dir = store.buat_job()
@@ -320,9 +467,16 @@ def jalankan_laporan_analisa(store: JobStore, payload: dict) -> tuple[int, dict]
         kode = "VALIDASI_GAGAL" if proc.returncode == 2 else "GAGAL_PROSES"
         return status, {"ok": False, "kode": kode, "error": _pesan_galat(proc)}
 
-    files = ["laporan.html", "laporan.json", *files]
-    store.daftarkan(job_id, job_dir, files)
     vm = json.loads(out_json.read_text(encoding="utf-8"))
+    ringkas_md = ringkas_laporan_md(vm)
+    (job_dir / "laporan-ringkas.md").write_text(ringkas_md, encoding="utf-8")
+    files = ["laporan.html", "laporan-ringkas.md", "laporan.json", *files]
+    store.daftarkan(
+        job_id,
+        job_dir,
+        files,
+        meta={"sumber_asli_belum_samaran": _sumber_asli_belum_samaran(payload, samarkan)},
+    )
     ringkasan = {
         "meta": vm.get("meta", {}),
         "periode": vm.get("periode", {}).get("month", {}).get("label", ""),
@@ -332,7 +486,7 @@ def jalankan_laporan_analisa(store: JobStore, payload: dict) -> tuple[int, dict]
         "gerbang": vm.get("gerbang", []),
         "kelengkapan": vm.get("kelengkapan", []),
     }
-    return 200, {"ok": True, "job_id": job_id, "files": files, "ringkasan": ringkasan}
+    return 200, {"ok": True, "job_id": job_id, "files": files, "ringkasan": ringkasan, "ringkas_md": ringkas_md}
 
 
 def jalankan_analisis_tahunan(store: JobStore, payload: dict) -> tuple[int, dict]:
@@ -477,7 +631,12 @@ def jalankan_analisis_tahunan(store: JobStore, payload: dict) -> tuple[int, dict
             zf.write(job_dir / fn, fn)
     files.append("hasil.zip")
 
-    store.daftarkan(job_id, job_dir, files)
+    store.daftarkan(
+        job_id,
+        job_dir,
+        files,
+        meta={"sumber_asli_belum_samaran": _sumber_asli_belum_samaran(payload, samarkan)},
+    )
     rasio_data = json.loads(rasio_json.read_text(encoding="utf-8"))
     return 200, {
         "ok": True,
@@ -561,7 +720,12 @@ def jalankan_uji_kas(store: JobStore, payload: dict) -> tuple[int, dict]:
         return status, {"ok": False, "kode": kode, "error": _pesan_galat(proc)}
 
     files = ["uji-kas.md", "uji-kas.json", *files]
-    store.daftarkan(job_id, job_dir, files)
+    store.daftarkan(
+        job_id,
+        job_dir,
+        files,
+        meta={"sumber_asli_belum_samaran": _sumber_asli_belum_samaran(payload, bool(payload.get("samarkan", False)))},
+    )
     return 200, {
         "ok": True,
         "job_id": job_id,
@@ -839,7 +1003,12 @@ def jalankan_report_kombinasi(store: JobStore, payload: dict) -> tuple[int, dict
         return 400, {"ok": False, "error": _pesan_galat(proc)}
 
     files = ["report-kombinasi.html", "report-kombinasi.md"]
-    store.daftarkan(job_id, job_dir, files)
+    ada_asli = any(
+        store.ambil_meta(str(ref.get("job_id") or "")).get("sumber_asli_belum_samaran")
+        for ref in sumber.values()
+        if isinstance(ref, dict)
+    )
+    store.daftarkan(job_id, job_dir, files, meta={"sumber_asli_belum_samaran": ada_asli})
     return 200, {
         "ok": True,
         "job_id": job_id,
@@ -848,11 +1017,139 @@ def jalankan_report_kombinasi(store: JobStore, payload: dict) -> tuple[int, dict
     }
 
 
+def susun_paket_ai(store: JobStore, payload: dict) -> tuple[int, dict]:
+    """Susun 1 paket Prompt + Data Tervalidasi siap tempel/unggah ke ChatGPT, Gemini, Claude, atau DeepSeek Web."""
+    preset_id = str(payload.get("preset") or "direksi").strip().lower()
+    if preset_id not in PRESET_PROMPT_AI:
+        preset_id = "direksi"
+    preset = PRESET_PROMPT_AI[preset_id]
+    konteks = str(payload.get("konteks") or "").strip()
+    sumber = payload.get("sumber") or {}
+    if not isinstance(sumber, dict) or not sumber:
+        return 400, {"ok": False, "error": "Pilih minimal satu hasil modul yang sudah dijalankan sebelum menyusun paket AI."}
+
+    spesifikasi_modul = (
+        ("laporan", "Laporan Direksi Bulanan", ("laporan-ringkas.md",)),
+        ("brief", "Board Brief Tahunan", ("brief.md",)),
+        ("rasio", "Rasio Keuangan Tahunan (28 Rasio)", ("rasio.md",)),
+        ("gejala", "Red Flag Operasional", ("gejala.md",)),
+        ("kesiapan", "Skor Kesiapan Data & Sistem", ("kesiapan.md",)),
+        ("uji_kas", "Uji Ketahanan Kas (Stress Test)", ("uji-kas.md",)),
+        ("ekonomi", "Risiko Ekonomi Daerah & Makro", ("risiko-ekonomi.md",)),
+        ("emiten", "Benchmark Emiten IDX", ("pembanding.md",)),
+        ("sdm", "Efisiensi SDM & KPI Budgeting", ("sdm-budget.md",)),
+        ("kombinasi", "Report Kombinasi Terintegrasi", ("report-kombinasi.md",)),
+    )
+
+    bagian_data: list[str] = []
+    modul_tercakup: list[str] = []
+    ada_asli = False
+    for key, label, kandidat_md in spesifikasi_modul:
+        ref = sumber.get(key)
+        if not isinstance(ref, dict):
+            continue
+        jid = str(ref.get("job_id") or "").strip()
+        if not jid:
+            continue
+        p: Path | None = None
+        req_fn = str(ref.get("file") or "").strip()
+        if req_fn.endswith(".md"):
+            p = _ambil_file_job(store, jid, req_fn)
+        if p is None:
+            for cand in kandidat_md:
+                p = _ambil_file_job(store, jid, cand)
+                if p is not None:
+                    break
+        if p is None and key == "laporan":
+            pj = _ambil_file_job(store, jid, "laporan.json")
+            if pj is not None:
+                teks_md = ringkas_laporan_md(json.loads(pj.read_text(encoding="utf-8")))
+                bagian_data.append(f"### [{label}]\n\n{teks_md.strip()}")
+                modul_tercakup.append(label)
+                if store.ambil_meta(jid).get("sumber_asli_belum_samaran"):
+                    ada_asli = True
+                continue
+        if p is None:
+            continue
+        teks = p.read_text(encoding="utf-8").strip()
+        if teks:
+            bagian_data.append(f"### [{label}]\n\n{teks}")
+            modul_tercakup.append(label)
+            if store.ambil_meta(jid).get("sumber_asli_belum_samaran"):
+                ada_asli = True
+
+    if not bagian_data:
+        return 400, {
+            "ok": False,
+            "error": "Berkas hasil modul tidak ditemukan atau sudah kedaluwarsa. Jalankan ulang modul terkait terlebih dahulu.",
+        }
+
+    baris_prompt: list[str] = [
+        "# PERAN & ATURAN WAJIB (CORPORATE HEALTH CHECK — TQ BOARD INSIGHT)",
+        "",
+        "Anda adalah **Penasihat Keuangan & Strategi Direksi**. Seluruh angka, rasio, status KPI, dan validasi neraca di bawah ini "
+        "**sudah dihitung secara deterministik oleh skrip Python**.",
+        "",
+        "**Aturan ketat:**",
+        "1. **DILARANG** menghitung ulang, mengubah, atau mengarang angka baru di luar data terlampir.",
+        "2. Jika informasi operasional (mis. per produk, per pelanggan, per cabang) tidak ada di data, tandai jelas sebagai **PERLU DATA** — jangan menebak.",
+        "3. Gunakan bahasa Indonesia yang jernih, lapang, dan berorientasi keputusan bisnis direksi; pertahankan angka pembanding (periode lalu / YoY / target) dan keterangan operasional.",
+        "4. Gunakan satuan rupiah yang konsisten dan eksplisit (`JT` = Juta, `.000` = Ribu, `M` = Miliar, `T` = Triliun, atau `unit samaran` bila data disamarkan).",
+        "5. Hindari deretan angka mentah yang padat — sajikan dalam tabel ringkas, poin keputusan, dan saran visualisasi bila relevan.",
+        "",
+        f"## TUGAS ANALISIS ({preset['label']})",
+        "",
+        preset["tugas"],
+    ]
+    if konteks:
+        baris_prompt += [
+            "",
+            "## KONTEKS BISNIS DARI PESERTA",
+            "",
+            konteks,
+        ]
+    baris_prompt += [
+        "",
+        "---",
+        "",
+        f"## DATA TERVALIDASI ({len(modul_tercakup)} MODUL: {', '.join(modul_tercakup)})",
+        "",
+        "\n\n---\n\n".join(bagian_data),
+        "",
+    ]
+    prompt_lengkap = "\n".join(baris_prompt)
+
+    job_id, job_dir = store.buat_job()
+    out_md = job_dir / "paket-ai-web.md"
+    out_md.write_text(prompt_lengkap, encoding="utf-8")
+    files = ["paket-ai-web.md"]
+    store.daftarkan(job_id, job_dir, files, meta={"sumber_asli_belum_samaran": ada_asli})
+
+    peringatan_privasi = (
+        "Sebagian data berasal dari unggahan asli tanpa penyamaran. Jika ini data rahasia perusahaan, "
+        "aktifkan opsi 'Samarkan angka' terlebih dahulu sebelum menempelkannya ke layanan AI publik."
+        if ada_asli
+        else ""
+    )
+    return 200, {
+        "ok": True,
+        "job_id": job_id,
+        "files": files,
+        "preset": preset_id,
+        "preset_label": preset["label"],
+        "modul_tercakup": modul_tercakup,
+        "jumlah_karakter": len(prompt_lengkap),
+        "estimasi_token": max(1, round(len(prompt_lengkap) / 4)),
+        "peringatan_privasi": peringatan_privasi,
+        "prompt_lengkap": prompt_lengkap,
+    }
+
+
 def buat_handler(store: JobStore):
     """Bangun kelas handler HTTP dengan akses ke JobStore."""
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "CorporateHealthCheckPortal/1.0"
+        server_version = "CorporateHealthCheckPortal/1.1"
 
         def log_message(self, format: str, *args) -> None:  # noqa: A002
             return
@@ -892,71 +1189,84 @@ def buat_handler(store: JobStore):
             return data
 
         def do_GET(self) -> None:  # noqa: N802
-            path = unquote(self.path.split("?", 1)[0])
-            if path in ("/", "/index.html"):
-                self._kirim_bytes(200, "text/html; charset=utf-8", HTML_FILE.read_bytes())
-                return
-            if path == "/healthz":
-                self._kirim_json(200, {"ok": True})
-                return
-            if path == "/api/info":
-                self._kirim_json(200, info_aplikasi())
-                return
-            if path.startswith("/api/template/"):
-                nama = path[len("/api/template/"):]
-                p = TEMPLATES.get(nama)
-                if p and p.is_file():
-                    ctype = (
-                        "text/csv; charset=utf-8"
-                        if p.suffix.lower() == ".csv"
-                        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    )
-                    self._kirim_bytes(200, ctype, p.read_bytes(), download_name=nama)
+            try:
+                path = unquote(self.path.split("?", 1)[0])
+                if path in ("/", "/index.html"):
+                    self._kirim_bytes(200, "text/html; charset=utf-8", HTML_FILE.read_bytes())
                     return
-                self._kirim_json(404, {"ok": False, "error": "Template tidak ditemukan."})
-                return
-            if path.startswith("/api/job/"):
-                sisa = path[len("/api/job/"):].split("/", 1)
-                if len(sisa) != 2:
-                    self._kirim_json(404, {"ok": False, "error": "Berkas tidak ditemukan."})
+                if path == "/healthz":
+                    self._kirim_json(200, {"ok": True})
                     return
-                job_id, fn = sisa
-                p = store.ambil_file(job_id, fn)
-                if not p:
-                    self._kirim_json(404, {"ok": False, "error": "Berkas hasil tidak ditemukan atau sudah kedaluwarsa."})
+                if path == "/api/info":
+                    self._kirim_json(200, info_aplikasi())
                     return
-                ctype, _ = mimetypes.guess_type(p.name)
-                if p.suffix == ".html":
-                    ctype = "text/html; charset=utf-8"
-                elif p.suffix in (".md", ".json"):
-                    ctype = "text/plain; charset=utf-8" if p.suffix == ".md" else "application/json; charset=utf-8"
-                elif not ctype:
-                    ctype = "application/octet-stream"
-                dl = None if p.suffix == ".html" else p.name
-                self._kirim_bytes(200, ctype, p.read_bytes(), download_name=dl)
-                return
-            self._kirim_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Endpoint tidak ditemukan."})
+                if path.startswith("/api/template/"):
+                    nama = path[len("/api/template/"):]
+                    p = TEMPLATES.get(nama)
+                    if p and p.is_file():
+                        ctype = (
+                            "text/csv; charset=utf-8"
+                            if p.suffix.lower() == ".csv"
+                            else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        )
+                        self._kirim_bytes(200, ctype, p.read_bytes(), download_name=nama)
+                        return
+                    self._kirim_json(404, {"ok": False, "error": "Template tidak ditemukan."})
+                    return
+                if path.startswith("/api/job/"):
+                    sisa = path[len("/api/job/"):].split("/", 1)
+                    if len(sisa) != 2:
+                        self._kirim_json(404, {"ok": False, "error": "Berkas tidak ditemukan."})
+                        return
+                    job_id, fn = sisa
+                    p = store.ambil_file(job_id, fn)
+                    if not p:
+                        self._kirim_json(404, {"ok": False, "error": "Berkas hasil tidak ditemukan atau sudah kedaluwarsa."})
+                        return
+                    ctype, _ = mimetypes.guess_type(p.name)
+                    if p.suffix == ".html":
+                        ctype = "text/html; charset=utf-8"
+                    elif p.suffix in (".md", ".json"):
+                        ctype = "text/plain; charset=utf-8" if p.suffix == ".md" else "application/json; charset=utf-8"
+                    elif not ctype:
+                        ctype = "application/octet-stream"
+                    dl = None if p.suffix == ".html" else p.name
+                    self._kirim_bytes(200, ctype, p.read_bytes(), download_name=dl)
+                    return
+                self._kirim_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Endpoint tidak ditemukan."})
+            except Exception as exc:  # noqa: BLE001
+                self._kirim_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"ok": False, "kode": "GALAT_INTERNAL", "error": f"Galat internal server: {exc}"},
+                )
 
         def do_POST(self) -> None:  # noqa: N802
-            path = unquote(self.path.split("?", 1)[0])
-            payload = self._baca_json_body()
-            if payload is None:
-                return
-            routes = {
-                "/api/laporan-analisa": jalankan_laporan_analisa,
-                "/api/analisis-tahunan": jalankan_analisis_tahunan,
-                "/api/uji-kas": jalankan_uji_kas,
-                "/api/ekonomi-daerah": jalankan_ekonomi_daerah,
-                "/api/emiten": jalankan_emiten,
-                "/api/sdm-budget": jalankan_sdm_budget,
-                "/api/report-kombinasi": jalankan_report_kombinasi,
-            }
-            fn = routes.get(path)
-            if not fn:
-                self._kirim_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Endpoint tidak ditemukan."})
-                return
-            status, body = fn(store, payload)
-            self._kirim_json(status, body)
+            try:
+                path = unquote(self.path.split("?", 1)[0])
+                payload = self._baca_json_body()
+                if payload is None:
+                    return
+                routes = {
+                    "/api/laporan-analisa": jalankan_laporan_analisa,
+                    "/api/analisis-tahunan": jalankan_analisis_tahunan,
+                    "/api/uji-kas": jalankan_uji_kas,
+                    "/api/ekonomi-daerah": jalankan_ekonomi_daerah,
+                    "/api/emiten": jalankan_emiten,
+                    "/api/sdm-budget": jalankan_sdm_budget,
+                    "/api/report-kombinasi": jalankan_report_kombinasi,
+                    "/api/paket-ai": susun_paket_ai,
+                }
+                fn = routes.get(path)
+                if not fn:
+                    self._kirim_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Endpoint tidak ditemukan."})
+                    return
+                status, body = fn(store, payload)
+                self._kirim_json(status, body)
+            except Exception as exc:  # noqa: BLE001
+                self._kirim_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"ok": False, "kode": "GALAT_INTERNAL", "error": f"Galat internal server: {exc}"},
+                )
 
     return Handler
 

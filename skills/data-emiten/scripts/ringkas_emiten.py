@@ -252,8 +252,10 @@ def main(argv=None) -> int:
           "_Alat bantu analisis, bukan nasihat investasi._", "", "Disusun dengan TQ Board Insight | totalquality.co.id"]
     md = "\n".join(L)
     if a.out_md:
+        a.out_md.parent.mkdir(parents=True, exist_ok=True)
         a.out_md.write_text(md, encoding="utf-8")
     if a.out_json:
+        a.out_json.parent.mkdir(parents=True, exist_ok=True)
         a.out_json.write_text(json.dumps({
             "emiten": hasil, "median": median, "pengguna": user,
             "pengguna_nama": user_nama, "posisi": posisi_map,
