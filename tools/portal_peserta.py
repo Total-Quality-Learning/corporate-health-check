@@ -7,6 +7,9 @@ dependensi tambahan di luar requirements.txt (hanya pustaka standar + openpyxl).
 Pemakaian (dari root repo):
     python tools/portal_peserta.py
     python tools/portal_peserta.py --host 0.0.0.0 --port 8080 --no-browser
+
+Variabel lingkungan (untuk container / hosting seperti Render): HOST, PORT, NO_BROWSER=1, PORTAL_MAX_JOBS.
+Argumen baris perintah mengalahkan variabel lingkungan. GET /healthz dipakai untuk health check.
 """
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ import base64
 import binascii
 import json
 import mimetypes
+import os
 import re
 import shutil
 import subprocess
@@ -638,10 +642,19 @@ def jalankan_ekonomi_daerah(store: JobStore, payload: dict) -> tuple[int, dict]:
     }
 
 
+NODE_MODULES = SK / "data-emiten" / "scripts" / "node_modules"
+
+
 def _run_node(*args) -> subprocess.CompletedProcess[str]:
     node = shutil.which("node")
     if not node:
         return subprocess.CompletedProcess(args, 1, "", "Node.js (>= 20) belum terpasang di sistem.")
+    if not (NODE_MODULES / "@mathieuc" / "tradingview").is_dir():
+        return subprocess.CompletedProcess(
+            args, 1, "",
+            "Paket Node untuk data emiten belum terpasang. Jalankan sekali: "
+            "cd skills/data-emiten/scripts && npm install",
+        )
     return subprocess.run(
         [node, *map(str, args)],
         capture_output=True,
@@ -883,6 +896,9 @@ def buat_handler(store: JobStore):
             if path in ("/", "/index.html"):
                 self._kirim_bytes(200, "text/html; charset=utf-8", HTML_FILE.read_bytes())
                 return
+            if path == "/healthz":
+                self._kirim_json(200, {"ok": True})
+                return
             if path == "/api/info":
                 self._kirim_json(200, info_aplikasi())
                 return
@@ -949,12 +965,16 @@ def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Portal Web Peserta Corporate Health Check")
-    ap.add_argument("--host", default="127.0.0.1", help="Alamat bind server (bawaan: 127.0.0.1)")
-    ap.add_argument("--port", type=int, default=8080, help="Port server (bawaan: 8080)")
-    ap.add_argument("--no-browser", action="store_true", help="Jangan buka browser otomatis")
+    env = os.environ
+    ap.add_argument("--host", default=env.get("HOST", "127.0.0.1"), help="Alamat bind server (bawaan: $HOST atau 127.0.0.1)")
+    ap.add_argument("--port", type=int, default=int(env.get("PORT") or 8080), help="Port server (bawaan: $PORT atau 8080)")
+    ap.add_argument("--no-browser", action="store_true", default=env.get("NO_BROWSER", "") not in ("", "0", "false"),
+                    help="Jangan buka browser otomatis (bawaan: $NO_BROWSER)")
+    ap.add_argument("--max-jobs", type=int, default=int(env.get("PORTAL_MAX_JOBS") or MAX_JOBS),
+                    help=f"Jumlah hasil analisis yang disimpan (bawaan: $PORTAL_MAX_JOBS atau {MAX_JOBS})")
     a = ap.parse_args(argv)
 
-    store = JobStore()
+    store = JobStore(max_jobs=a.max_jobs)
     server = ThreadingHTTPServer((a.host, a.port), buat_handler(store))
     url = f"http://{a.host if a.host != '0.0.0.0' else '127.0.0.1'}:{server.server_address[1]}"
     print(f"Portal Peserta Corporate Health Check berjalan di {url}")

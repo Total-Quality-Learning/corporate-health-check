@@ -52,7 +52,7 @@ class IsiSkillMd(unittest.TestCase):
                 self.assertIn("Disusun dengan TQ Board Insight | totalquality.co.id", baca(d))
 
     def test_tipografi_natural(self):
-        for f in SK.rglob("*.md"):
+        for f in (f for f in SK.rglob("*.md") if "node_modules" not in f.parts):  # paket npm pihak ketiga
             teks = f.read_text(encoding="utf-8")
             for c in ("—", "–", "·", "…", "±"):
                 with self.subTest(berkas=str(f.relative_to(ROOT)), karakter=repr(c)):

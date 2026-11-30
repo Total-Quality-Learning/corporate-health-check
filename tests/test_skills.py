@@ -97,6 +97,8 @@ class LKTahunan(unittest.TestCase):
     def test_tidak_ada_nama_program_di_repo_publik(self):
         teks = ""
         for f in list(SK.rglob("*.md")) + list(SK.rglob("*.json")) + list(SK.rglob("*.py")) + list(SK.rglob("*.html")):
+            if "node_modules" in f.parts:  # paket npm pihak ketiga
+                continue
             teks += f.read_text(encoding="utf-8")
         teks += json.dumps(self.gejala, ensure_ascii=False)
         for t in TERLARANG:

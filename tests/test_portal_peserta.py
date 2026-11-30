@@ -63,6 +63,44 @@ class PortalPesertaTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(tpl.startswith(b"PK"))  # format zip/xlsx
 
+    def test_healthz(self):
+        status, _, raw = http_req(f"{self.base}/healthz")
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(raw.decode("utf-8"))["ok"])
+
+    def test_env_untuk_container(self):
+        """HOST/PORT/NO_BROWSER/PORTAL_MAX_JOBS dibaca bila argumen tidak diberikan (Docker/Render)."""
+        import os
+        from unittest import mock
+
+        tangkap = {}
+
+        class Palsu:
+            def __init__(self, addr, handler):
+                tangkap["addr"] = addr
+                self.server_address = addr
+
+            def serve_forever(self):
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                pass
+
+        env = {"HOST": "0.0.0.0", "PORT": "10000", "NO_BROWSER": "1", "PORTAL_MAX_JOBS": "7"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(pp, "ThreadingHTTPServer", Palsu),                 mock.patch.object(pp.webbrowser, "open") as buka, mock.patch.object(pp, "JobStore", wraps=pp.JobStore) as js:
+            self.assertEqual(pp.main([]), 0)
+        self.assertEqual(tangkap["addr"], ("0.0.0.0", 10000))
+        buka.assert_not_called()
+        self.assertEqual(js.call_args.kwargs["max_jobs"], 7)
+
+    def test_emiten_tanpa_paket_node_pesan_jelas(self):
+        from unittest import mock
+
+        with mock.patch.object(pp, "NODE_MODULES", Path(self.tmp.name) / "tidak-ada"),                 mock.patch.object(pp.shutil, "which", return_value="node"):
+            status, _, raw = http_req(f"{self.base}/api/emiten", {"kode": "UNVR"})
+        self.assertEqual(status, 400)
+        self.assertIn("npm install", json.loads(raw.decode("utf-8"))["error"])
+
     def test_laporan_analisa_sample_dan_samarkan(self):
         status, _, raw = http_req(
             f"{self.base}/api/laporan-analisa",
