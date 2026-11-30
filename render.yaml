@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: corporate-health-check-portal
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORTAL_MAX_JOBS
+        value: "200"
+      - key: NO_BROWSER
+        value: "1"

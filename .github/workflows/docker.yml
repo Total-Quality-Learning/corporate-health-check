@@ -1,0 +1,30 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    paths: [Dockerfile, .dockerignore, requirements*.txt, tools/**, skills/**, .github/workflows/docker.yml]
+  pull_request:
+    paths: [Dockerfile, .dockerignore, requirements*.txt, tools/**, skills/**, .github/workflows/docker.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t chc-portal .
+      - name: Jalankan container & uji API
+        run: |
+          docker run -d --name portal -e PORT=10000 -p 10000:10000 chc-portal
+          for i in $(seq 30); do curl -fs localhost:10000/healthz && break; sleep 2; done
+          curl -fs localhost:10000/healthz
+          curl -fs localhost:10000/api/info | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['fitur']['emiten_node'], d['fitur']"
+          curl -fs -X POST localhost:10000/api/uji-kas -H 'Content-Type: application/json' \
+            -d '{"sample_case":"01-manufaktur-garmen"}' | python3 -c "import json,sys; assert json.load(sys.stdin)['ok']"
+      - name: Log container
+        if: always()
+        run: docker logs portal || true

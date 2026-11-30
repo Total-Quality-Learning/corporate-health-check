@@ -160,3 +160,15 @@ Disusun dengan TQ Board Insight | totalquality.co.id
 ## Kontribusi
 
 Lihat [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Deploy portal (Docker / Render)
+
+```
+docker build -t chc-portal .
+docker run -p 8080:8080 chc-portal
+```
+
+Portal membaca `HOST`, `PORT`, `NO_BROWSER`, dan `PORTAL_MAX_JOBS` dari lingkungan, dan menyediakan `GET /healthz`.
+`render.yaml` siap dipakai sebagai Blueprint di Render. Image sudah berisi Node.js dan paket `@mathieuc/tradingview`
+untuk tab Emiten IDX. Menjalankan portal tanpa Docker: pasang dulu paket Node sekali dengan
+`cd skills/data-emiten/scripts && npm install`.
