@@ -59,8 +59,53 @@ def fmt_uang(val: float | None, satuan: str = "juta", samaran: bool = False) -> 
     return f"{t}Rp{_idn(juta * 1_000_000, 0)}"
 
 
+def _parse_angka_id(teks: str | None) -> float | None:
+    if not teks or teks == "-":
+        return None
+    s = teks.strip()
+    neg = s.startswith("-") or (s.startswith("(") and s.endswith(")"))
+    s = s.lstrip("+-").strip("()").strip()
+    if "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif "," in s:
+        s = s.replace(",", ".")
+    try:
+        x = float(s)
+        return -x if neg else x
+    except ValueError:
+        return None
+
+
+def _parse_uang_fmt(teks: str | None) -> float | None:
+    """Parse string 'Rp184,63 M' / '-Rp141,47 M' / 'Rp650 JT' / '123,4 u' ke nilai juta."""
+    if not teks or teks == "-":
+        return None
+    s = teks.strip()
+    neg = s.startswith("-") or (s.startswith("(") and s.endswith(")"))
+    s = s.lstrip("+-").strip("()").strip()
+    s = re.sub(r"^rp\.?\s*", "", s, flags=re.IGNORECASE)
+    faktor = 1.0
+    if s.endswith(" T"):
+        faktor, s = 1_000_000.0, s[:-2].strip()
+    elif s.endswith(" M"):
+        faktor, s = 1_000.0, s[:-2].strip()
+    elif s.endswith(" JT"):
+        faktor, s = 1.0, s[:-3].strip()
+    elif s.endswith(" u"):
+        faktor, s = 1.0, s[:-2].strip()
+    elif s.endswith(".000") and "," not in s:
+        faktor, s = 0.001, s[:-4].strip()
+    try:
+        val: float | None = float(s.replace(".", "").replace(",", "."))
+    except ValueError:
+        val = _parse_angka_id(s)
+    if val is None:
+        return None
+    return (-val if neg else val) * faktor
+
+
 def ekstrak_basis_historis(path: Path) -> dict[str, Any]:
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(path.read_text(encoding="utf-8-sig"))
     meta = raw.get("meta") or {}
     basis: dict[str, Any] = {
         "perusahaan": meta.get("perusahaan") or raw.get("perusahaan") or "Perusahaan",
@@ -123,23 +168,20 @@ def ekstrak_basis_historis(path: Path) -> dict[str, Any]:
             "laba_bersih": ni,
             "arus_kas_operasi": cfo,
         })
-    elif "bulanan" in raw:
+    elif "seri" in raw or "pos" in raw or "bulanan" in raw:
         basis["periode_basis"] = meta.get("bulan_aktif") or ""
-        bul = raw.get("bulanan") or {}
-        rev_arr = [float(x) for x in (bul.get("pendapatan") or []) if x is not None]
+        seri = raw.get("seri") if isinstance(raw.get("seri"), dict) else {}
+        bul = raw.get("bulanan") if isinstance(raw.get("bulanan"), dict) else {}
+
+        rev_arr = [float(x) for x in (seri.get("pendapatan") or []) if x is not None]
+        if not rev_arr and isinstance(bul.get("pendapatan"), list):
+            rev_arr = [float(x) for x in bul["pendapatan"] if x is not None]
         if not rev_arr:
             raise ValueError("Data bulanan pada laporan.json tidak memiliki seri pendapatan.")
+
         n = min(12, len(rev_arr))
         faktor = 12.0 / n
-        sum_k = lambda k: sum(float(x) for x in (bul.get(k) or [])[-n:] if x is not None) * faktor
-
         rev = sum(rev_arr[-n:]) * faktor
-        hpp = sum_k("hpp")
-        gp = sum_k("laba_kotor") or (rev - hpp)
-        ni = sum_k("laba_bersih")
-        ebitda = sum_k("ebitda")
-        cfo = sum_k("cfo")
-        opex = max(0.0, gp - ebitda) if ebitda else max(0.0, gp - ni)
 
         if len(rev_arr) >= 12:
             tail12 = rev_arr[-12:]
@@ -148,14 +190,58 @@ def ekstrak_basis_historis(path: Path) -> dict[str, Any]:
                 basis["bobot_musiman"] = [v / tot12 for v in tail12]
                 basis["mode_musiman"] = "pola musiman 12 bulan terakhir dari laporan.json"
 
+        # Ekstrak struktur Laba Rugi dari pos YTD/bulan jika tersedia (skala ke basis 12 bulan)
+        pid = "ytd" if "ytd" in (raw.get("pos") or {}) else "month"
+        lr_list = (
+            (((raw.get("pos") or {}).get(pid) or {}).get("yoy") or {}).get("lr")
+            or (((raw.get("pos") or {}).get(pid) or {}).get("prev") or {}).get("lr")
+            or []
+        )
+        lr_map = {row.get("nama"): _parse_uang_fmt(row.get("cur")) for row in lr_list if isinstance(row, dict)}
+        rev_lr = lr_map.get("Pendapatan neto")
+
+        if rev_lr and rev_lr > 0:
+            sk = rev / rev_lr
+            hpp_lr = abs(lr_map["Beban pokok penjualan"]) if lr_map.get("Beban pokok penjualan") is not None else None
+            gp_lr = lr_map.get("Laba kotor")
+            hpp = (hpp_lr * sk) if hpp_lr is not None else ((rev - gp_lr * sk) if gp_lr is not None else None)
+            gp = (gp_lr * sk) if gp_lr is not None else ((rev - hpp) if hpp is not None else None)
+            b_jual = abs(lr_map.get("Beban penjualan & distribusi") or 0.0)
+            b_umum = abs(lr_map.get("Beban umum & administrasi") or 0.0)
+            b_peny_op = abs(lr_map.get("Penyusutan (di luar HPP)") or 0.0)
+            opex = (b_jual + b_umum + b_peny_op) * sk if (b_jual or b_umum or b_peny_op) else None
+            depr = abs(lr_map.get("Penyusutan total") or 0.0) * sk
+            bunga = abs(lr_map.get("Beban bunga") or 0.0) * sk
+            pajak = abs(lr_map["Beban pajak"]) * sk if lr_map.get("Beban pajak") is not None else None
+            ni = lr_map["Laba bersih"] * sk if lr_map.get("Laba bersih") is not None else None
+            ocf_arr = [float(x) for x in (seri.get("ocf") or []) if x is not None]
+            cfo = sum(ocf_arr[-n:]) * (12.0 / min(n, len(ocf_arr))) if ocf_arr else None
+        else:
+            sum_k = lambda d, k: sum(float(x) for x in (d.get(k) or [])[-n:] if x is not None) * faktor if isinstance(d.get(k), list) else 0.0
+            hpp = sum_k(bul, "hpp") or None
+            gp = sum_k(bul, "laba_kotor") or (rev - hpp if hpp is not None else None)
+            if gp is None and isinstance(seri.get("gm"), list) and seri["gm"]:
+                gm_avg = sum(float(x) for x in seri["gm"][-n:] if x is not None) / max(1, len([x for x in seri["gm"][-n:] if x is not None]))
+                gp = rev * gm_avg / 100.0
+                hpp = rev - gp
+            ni_arr = [float(x) for x in (seri.get("laba_bersih") or []) if x is not None]
+            ni = sum(ni_arr[-n:]) * (12.0 / min(n, len(ni_arr))) if ni_arr else (sum_k(bul, "laba_bersih") or None)
+            ebitda = sum_k(bul, "ebitda")
+            ocf_arr = [float(x) for x in (seri.get("ocf") or []) if x is not None]
+            cfo = sum(ocf_arr[-n:]) * (12.0 / min(n, len(ocf_arr))) if ocf_arr else (sum_k(bul, "cfo") or None)
+            opex = max(0.0, (gp or 0.0) - ebitda) if ebitda else (max(0.0, (gp or 0.0) - (ni or 0.0)) if gp is not None else None)
+            depr = max(0.0, ebitda - ((gp or 0.0) - (opex or 0.0))) if ebitda else 0.0
+            bunga = 0.0
+            pajak = None
+
         basis.update({
             "pendapatan": rev,
             "hpp": hpp,
             "laba_kotor": gp,
             "beban_usaha": opex,
-            "penyusutan": max(0.0, ebitda - (gp - opex)) if ebitda else 0.0,
-            "beban_bunga": 0.0,
-            "beban_pajak": None,
+            "penyusutan": depr,
+            "beban_bunga": bunga,
+            "beban_pajak": pajak,
             "laba_bersih": ni,
             "arus_kas_operasi": cfo,
         })

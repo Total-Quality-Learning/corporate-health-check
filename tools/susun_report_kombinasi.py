@@ -90,7 +90,10 @@ def _parse_uang_fmt(teks: str | None) -> float | None:
         faktor, s = 1.0, s[:-3].strip()
     elif s.endswith(" u"):
         faktor, s = 1.0, s[:-2].strip()
-    v = _parse_angka(s)
+    try:
+        v: float | None = float(s.replace(".", "").replace(",", "."))
+    except ValueError:
+        v = _parse_angka(s)
     return ((-v if neg else v) * faktor) if v is not None else None
 
 

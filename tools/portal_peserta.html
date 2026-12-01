@@ -627,7 +627,28 @@
             <input type="text" id="em-cari" placeholder="mis. makanan, tekstil, UNVR">
           </label>
           <label class="field">Filter Sektor (opsional)
-            <input type="text" id="em-sektor" placeholder="mis. Consumer Non-Cyclicals">
+            <input type="text" id="em-sektor" list="em-sektor-list" placeholder="mis. Consumer Non-Durables, Finance, Energy Minerals">
+            <datalist id="em-sektor-list">
+              <option value="Consumer Non-Durables">
+              <option value="Consumer Durables">
+              <option value="Consumer Services">
+              <option value="Finance">
+              <option value="Energy Minerals">
+              <option value="Non-Energy Minerals">
+              <option value="Process Industries">
+              <option value="Producer Manufacturing">
+              <option value="Retail Trade">
+              <option value="Distribution Services">
+              <option value="Health Technology">
+              <option value="Health Services">
+              <option value="Transportation">
+              <option value="Communications">
+              <option value="Utilities">
+              <option value="Technology Services">
+              <option value="Industrial Services">
+              <option value="Commercial Services">
+              <option value="Electronic Technology">
+            </datalist>
           </label>
         </div>
         <button class="btn btn-soft" id="em-search-btn" onclick="cariEmiten()" style="margin-bottom:10px">Cari Daftar Emiten (TradingView)</button>

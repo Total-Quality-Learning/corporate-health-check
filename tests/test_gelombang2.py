@@ -191,6 +191,62 @@ class Gelombang2Test(unittest.TestCase):
                 t.join(timeout=5)
                 store.tutup()
 
+    def test_kompatibilitas_laporan_bulanan_dan_cli_help(self):
+        """Pastikan bedah-modal-kerja, cek-risiko-pajak, & rkap berjalan lancar dengan laporan.json (Tab 1) dan --help aman."""
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            lap_html = tmp / "laporan.html"
+            lap_json = tmp / "laporan.json"
+            p_lap = _run(
+                ROOT / "skills/laporan-analisa/scripts/susun_laporan.py",
+                ROOT / "sample-data/01-manufaktur-garmen/Data-Keuangan-Bulanan.xlsx",
+                "--out", str(lap_html), "--json", str(lap_json),
+            )
+            self.assertEqual(p_lap.returncode, 0, p_lap.stderr)
+
+            # 1) bedah_modal_kerja --help + laporan.json (harus punya kas_dari_dso & kas_dari_dio)
+            p_help = _run(ROOT / "skills/bedah-modal-kerja/scripts/bedah_modal_kerja.py", "--help")
+            self.assertEqual(p_help.returncode, 0, p_help.stderr)
+            mk_json = tmp / "mk.json"
+            p_mk = _run(
+                ROOT / "skills/bedah-modal-kerja/scripts/bedah_modal_kerja.py",
+                "--piutang", ROOT / "skills/bedah-modal-kerja/templates/template-piutang-aging.csv",
+                "--stok", ROOT / "skills/bedah-modal-kerja/templates/template-stok-umur.csv",
+                "--rasio", lap_json, "--out-json", mk_json, "--diam",
+            )
+            self.assertEqual(p_mk.returncode, 0, p_mk.stderr)
+            d_mk = json.loads(mk_json.read_text(encoding="utf-8"))
+            sik = d_mk["simulasi_kas"]["simulasi_siklus_lk"]
+            self.assertGreater(sik.get("kas_dari_dso", 0), 0)
+            self.assertGreater(sik.get("kas_dari_dio", 0), 0)
+
+            # 2) cek_risiko_pajak dengan laporan.json (harus dapat ETR, CTTOR, DER)
+            pj_json = tmp / "pj.json"
+            p_pj = _run(
+                ROOT / "skills/cek-risiko-pajak-sp2dk/scripts/cek_risiko_pajak.py",
+                "--rasio", lap_json, "--sektor", "manufaktur", "--out-json", pj_json, "--diam",
+            )
+            self.assertEqual(p_pj.returncode, 0, p_pj.stderr)
+            rr = json.loads(pj_json.read_text(encoding="utf-8"))["ringkasan_rasio"]
+            self.assertIsNotNone(rr.get("etr_pct"))
+            self.assertIsNotNone(rr.get("cttor_pct"))
+            self.assertIsNotNone(rr.get("der_pmk169"))
+
+            # 3) susun_rkap dengan laporan.json (harus pakai pola musiman 12 bulan)
+            rk_json = tmp / "rk.json"
+            p_rk = _run(
+                ROOT / "skills/rkap-dan-budget-tahunan/scripts/susun_rkap.py",
+                "--rasio", lap_json, "--out-json", rk_json, "--diam",
+            )
+            self.assertEqual(p_rk.returncode, 0, p_rk.stderr)
+            d_rk = json.loads(rk_json.read_text(encoding="utf-8"))
+            self.assertIn("musiman", d_rk["meta"]["mode_musiman"])
+            self.assertGreater(d_rk["skenario"][1]["pendapatan"], 0)
+
+            # 4) ambil_emiten.py (Python fallback zero-dep) --help
+            p_em = _run(ROOT / "skills/data-emiten/scripts/ambil_emiten.py", "--help")
+            self.assertEqual(p_em.returncode, 0, p_em.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

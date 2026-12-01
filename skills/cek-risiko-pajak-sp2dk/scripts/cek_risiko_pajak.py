@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,8 +22,60 @@ GPM_MIN_SEKTOR = {
 }
 
 
+def _parse_angka_id(teks: str | None) -> float | None:
+    if not teks or teks == "-":
+        return None
+    s = teks.strip()
+    neg = s.startswith("-") or (s.startswith("(") and s.endswith(")"))
+    s = s.lstrip("+-").strip("()").strip()
+    if "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif "," in s:
+        s = s.replace(",", ".")
+    try:
+        x = float(s)
+        return -x if neg else x
+    except ValueError:
+        return None
+
+
+def _parse_uang_fmt(teks: str | None) -> float | None:
+    """Parse string 'Rp184,63 M' / '-Rp3,52 M' / 'Rp650 JT' / '123,4 u' ke nilai juta."""
+    if not teks or teks == "-":
+        return None
+    s = teks.strip()
+    neg = s.startswith("-") or (s.startswith("(") and s.endswith(")"))
+    s = s.lstrip("+-").strip("()").strip()
+    s = re.sub(r"^rp\.?\s*", "", s, flags=re.IGNORECASE)
+    faktor = 1.0
+    if s.endswith(" T"):
+        faktor, s = 1_000_000.0, s[:-2].strip()
+    elif s.endswith(" M"):
+        faktor, s = 1_000.0, s[:-2].strip()
+    elif s.endswith(" JT"):
+        faktor, s = 1.0, s[:-3].strip()
+    elif s.endswith(" u"):
+        faktor, s = 1.0, s[:-2].strip()
+    elif s.endswith(".000") and "," not in s:
+        faktor, s = 0.001, s[:-4].strip()
+    try:
+        val: float | None = float(s.replace(".", "").replace(",", "."))
+    except ValueError:
+        val = _parse_angka_id(s)
+    if val is None:
+        return None
+    return (-val if neg else val) * faktor
+
+
+def _parse_rasio_fmt(teks: str | None) -> float | None:
+    if not teks or teks == "-":
+        return None
+    s = teks.strip().replace("%", "").replace("x", "").replace("hari", "").strip()
+    return _parse_angka_id(s)
+
+
 def _ekstrak_data_keu(path: Path) -> dict[str, Any]:
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(path.read_text(encoding="utf-8-sig"))
     meta = raw.get("meta") or {}
     out: dict[str, Any] = {
         "perusahaan": meta.get("perusahaan") or raw.get("perusahaan") or "Perusahaan",
@@ -57,18 +110,86 @@ def _ekstrak_data_keu(path: Path) -> dict[str, Any]:
             if 0 <= etr_val < 95 and ni_val > 0:
                 ebt_val = ni_val / (1.0 - etr_val / 100.0)
                 out["beban_pajak"] = round(ebt_val - ni_val, 4)
-    elif "bulanan" in raw:
-        out["periode"] = meta.get("bulan_aktif") or ""
-        bul = raw.get("bulanan") or {}
-        for k_src, k_dst in (("pendapatan", "pendapatan"), ("laba_kotor", "laba_kotor"), ("laba_bersih", "laba_bersih")):
-            arr = bul.get(k_src) or []
-            if arr:
-                n = min(12, len(arr))
-                out[k_dst] = sum(v for v in arr[-n:] if v is not None) * (12 / n)
-        kpi_m = ((raw.get("kpi") or {}).get("month") or {}).get("prev") or []
-        for k in kpi_m:
+    elif "seri" in raw or "kpi" in raw or "pos" in raw or "bulanan" in raw:
+        pid = "ytd" if "ytd" in (raw.get("pos") or {}) else "month"
+        out["periode"] = (
+            ((raw.get("periode") or {}).get(pid) or {}).get("short")
+            or meta.get("bulan_aktif")
+            or ""
+        )
+        # 1) Pos laba rugi dari laporan.json (ytd/month)
+        lr_list = (
+            (((raw.get("pos") or {}).get(pid) or {}).get("yoy") or {}).get("lr")
+            or (((raw.get("pos") or {}).get(pid) or {}).get("prev") or {}).get("lr")
+            or []
+        )
+        lr_map = {row.get("nama"): _parse_uang_fmt(row.get("cur")) for row in lr_list if isinstance(row, dict)}
+        if lr_map:
+            out["pendapatan"] = lr_map.get("Pendapatan neto")
+            out["laba_kotor"] = lr_map.get("Laba kotor")
+            out["laba_bersih"] = lr_map.get("Laba bersih")
+            pajak_raw = lr_map.get("Beban pajak")
+            if pajak_raw is not None:
+                out["beban_pajak"] = abs(pajak_raw)
+            bunga_raw = lr_map.get("Beban bunga")
+            if bunga_raw is not None:
+                out["beban_bunga"] = abs(bunga_raw)
+            ebt_raw = lr_map.get("Laba sebelum pajak")
+            if out["beban_pajak"] is not None and ebt_raw and ebt_raw > 0:
+                out["effective_tax"] = round(out["beban_pajak"] / ebt_raw * 100.0, 2)
+
+        # 2) Fallback dari seri numerik atau format bulanan sintetis
+        seri = raw.get("seri") if isinstance(raw.get("seri"), dict) else {}
+        bul = raw.get("bulanan") if isinstance(raw.get("bulanan"), dict) else {}
+        if out["pendapatan"] is None:
+            arr = seri.get("pendapatan") or (bul.get("pendapatan") if isinstance(bul.get("pendapatan"), list) else [])
+            vals = [float(v) for v in arr if v is not None]
+            if vals:
+                n = min(12, len(vals))
+                out["pendapatan"] = sum(vals[-n:]) * (12.0 / n)
+        if out["laba_bersih"] is None:
+            arr = seri.get("laba_bersih") or (bul.get("laba_bersih") if isinstance(bul.get("laba_bersih"), list) else [])
+            vals = [float(v) for v in arr if v is not None]
+            if vals:
+                n = min(12, len(vals))
+                out["laba_bersih"] = sum(vals[-n:]) * (12.0 / n)
+        if out["laba_kotor"] is None and isinstance(bul.get("laba_kotor"), list):
+            vals = [float(v) for v in bul["laba_kotor"] if v is not None]
+            if vals:
+                n = min(12, len(vals))
+                out["laba_kotor"] = sum(vals[-n:]) * (12.0 / n)
+
+        # 3) KPI & lampiran (margin, DER, ekuitas, liabilitas)
+        kpi_root = raw.get("kpi") or {}
+        kpi_rows = (
+            ((kpi_root.get(pid) or {}).get("yoy"))
+            or ((kpi_root.get("month") or {}).get("prev"))
+            or []
+        )
+        for k in kpi_rows:
             if k.get("key") in ("gross_margin", "net_margin", "der", "der_berbunga"):
                 out[k["key"]] = k.get("v")
+
+        lamp_groups = (
+            ((raw.get("lampiran") or {}).get(pid) or {}).get("yoy")
+            or ((raw.get("lampiran") or {}).get(pid) or {}).get("prev")
+            or []
+        )
+        lamp_raw = {
+            row.get("nama"): row.get("cur")
+            for grp in lamp_groups
+            if isinstance(grp, dict)
+            for row in (grp.get("rows") or [])
+            if isinstance(row, dict)
+        }
+        if out["der"] is None:
+            out["der"] = _parse_rasio_fmt(lamp_raw.get("DER (liabilitas ÷ ekuitas)"))
+        if out["der_berbunga"] is None:
+            out["der_berbunga"] = _parse_rasio_fmt(lamp_raw.get("Utang bank ÷ ekuitas"))
+        if out["total_liabilitas"] is None:
+            out["total_liabilitas"] = _parse_uang_fmt(lamp_raw.get("Total liabilitas"))
+        if out["total_ekuitas"] is None:
+            out["total_ekuitas"] = _parse_uang_fmt(lamp_raw.get("Ekuitas"))
     return out
 
 

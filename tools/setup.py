@@ -188,16 +188,21 @@ def _uji_koneksi_online(node_ok: bool) -> dict[str, Any]:
     hasil: dict[str, Any] = {}
     with tempfile.TemporaryDirectory(prefix="chc-setup-test-") as td:
         tmp = Path(td)
+        out_tv = tmp / "sub" / "daftar.json"
         if node_ok:
             node = shutil.which("node") or "node"
-            out_tv = tmp / "sub" / "daftar.json"
             p_tv = _jalan([node, str(EMITEN_DIR / "tv_emiten.mjs"), "daftar", "--cari", "makanan", "--limit", "2", "--json", str(out_tv)], timeout=45)
+        elif (EMITEN_DIR / "ambil_emiten.py").is_file():
+            p_tv = _jalan([sys.executable, str(EMITEN_DIR / "ambil_emiten.py"), "daftar", "--cari", "makanan", "--limit", "2", "--json", str(out_tv)], timeout=45)
+        else:
+            p_tv = None
+        if p_tv is not None:
             hasil["tradingview"] = {
                 "ok": p_tv.returncode == 0 and out_tv.is_file(),
                 "pesan": "berhasil tarik daftar emiten IDX" if p_tv.returncode == 0 and out_tv.is_file() else ((p_tv.stderr or p_tv.stdout).strip()[:160] or "gagal"),
             }
         else:
-            hasil["tradingview"] = {"ok": False, "pesan": "dilewati (Node.js/paket belum siap)"}
+            hasil["tradingview"] = {"ok": False, "pesan": "dilewati (skrip penarik emiten tidak ditemukan)"}
 
         ek_script = SK / "kondisi-ekonomi-daerah" / "scripts" / "ambil_makro.py"
         if ek_script.is_file():
@@ -214,7 +219,16 @@ def _daftar_kesiapan_skill(py: dict[str, Any], nd: dict[str, Any]) -> list[dict[
     baris: list[dict[str, str]] = []
     excel_ok = py["python_ok"] and py["openpyxl_ok"]
     pdf_ok = bool(py["pdf_modul"])
-    emiten_ok = nd["node_ok"] and nd["tradingview_ok"]
+    py_emiten_ok = py["python_ok"] and (EMITEN_DIR / "ambil_emiten.py").is_file()
+    emiten_ok = nd["node_ok"] or py_emiten_ok
+    if nd["node_ok"] and nd["tradingview_ok"]:
+        emiten_ket = "Siap (Node.js + Python fallback TradingView)"
+    elif nd["node_ok"]:
+        emiten_ket = "Siap (Node.js fetch langsung + Python fallback)"
+    elif py_emiten_ok:
+        emiten_ket = "Siap (Python langsung tanpa wajib Node.js)"
+    else:
+        emiten_ket = f"Belum siap ({nd['aksi']})"
 
     peta = [
         ("tampilan-direksi", py["python_ok"], "Siap (Python standar)"),
@@ -230,7 +244,7 @@ def _daftar_kesiapan_skill(py: dict[str, Any], nd: dict[str, Any]) -> list[dict[
         ("profitabilitas-produk-pelanggan", excel_ok, "Siap (Waterfall, Pareto 80/20, 4 Kuadran)"),
         ("cek-risiko-pajak-sp2dk", py["python_ok"], "Siap (ETR, CTTOR, DER 4:1 PMK 169)"),
         ("rkap-dan-budget-tahunan", py["python_ok"], "Siap (3 Skenario + Target 12 Bulan CSV)"),
-        ("data-emiten", emiten_ok, "Siap (Node.js + TradingView)" if emiten_ok else f"Belum siap ({nd['aksi']})"),
+        ("data-emiten", emiten_ok, emiten_ket),
     ]
     for nama, siap, ket in peta:
         ada_dir = (SK / nama / "SKILL.md").is_file()
@@ -275,10 +289,11 @@ def jalankan_setup(
             "pesan": "berhasil membangun ulang dist/*.zip" if p_zip.returncode == 0 else (p_zip.stderr or p_zip.stdout).strip(),
         }
 
-    online_info = _uji_koneksi_online(nd["node_ok"] and nd["tradingview_ok"]) if uji_online else {}
+    online_info = _uji_koneksi_online(nd["node_ok"]) if uji_online else {}
     skills = _daftar_kesiapan_skill(py, nd)
 
-    kritis_ok = py["python_ok"] and py["openpyxl_ok"] and (tanpa_node or (nd["node_ok"] and nd["tradingview_ok"]))
+    emiten_siap = nd["node_ok"] or (EMITEN_DIR / "ambil_emiten.py").is_file()
+    kritis_ok = py["python_ok"] and py["openpyxl_ok"] and (tanpa_node or emiten_siap)
     semua_siap = all(s["status"] == "SIAP" for s in skills)
     return {
         "ok": bool(kritis_ok and zip_info["ok"]),

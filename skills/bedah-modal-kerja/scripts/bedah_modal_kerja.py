@@ -310,7 +310,7 @@ def analisa_stok(path: Path) -> dict[str, Any]:
 def _ekstrak_basis_lk(path: Path | None) -> dict[str, Any]:
     if not path:
         return {}
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(path.read_text(encoding="utf-8-sig"))
     meta = raw.get("meta") or {}
     out: dict[str, Any] = {
         "perusahaan": meta.get("perusahaan") or raw.get("perusahaan") or "",
@@ -322,28 +322,58 @@ def _ekstrak_basis_lk(path: Path | None) -> dict[str, Any]:
         pos = raw.get("pos_utama") or {}
         ras = raw.get("rasio") or {}
         out["periode"] = per
-        out["pendapatan"] = (pos.get("pendapatan", {}).get("nilai") or {}).get(per)
-        out["hpp"] = (pos.get("beban_pokok_penjualan", {}).get("nilai") or {}).get(per)
+        rev = (pos.get("pendapatan", {}).get("nilai") or {}).get(per)
+        gp = (pos.get("laba_kotor", {}).get("nilai") or {}).get(per)
+        hpp = (pos.get("beban_pokok_penjualan", {}).get("nilai") or {}).get(per)
+        if hpp is None and rev is not None and gp is not None:
+            hpp = rev - gp
+        out["pendapatan"] = rev
+        out["hpp"] = hpp
         out["dso"] = (ras.get("dso", {}).get("nilai") or {}).get(per)
         out["dio"] = (ras.get("dio", {}).get("nilai") or {}).get(per)
         out["dpo"] = (ras.get("dpo", {}).get("nilai") or {}).get(per)
         out["ccc"] = (ras.get("ccc", {}).get("nilai") or {}).get(per)
-    elif "bulanan" in raw:
+    elif "seri" in raw or "kpi" in raw or "bulanan" in raw:
         # laporan.json (bulanan -> setahunkan 12 bulan terakhir bila tersedia)
-        bul = raw.get("bulanan") or {}
-        rev_list = bul.get("pendapatan") or []
-        hpp_list = bul.get("hpp") or []
+        seri = raw.get("seri") if isinstance(raw.get("seri"), dict) else {}
+        bul = raw.get("bulanan") if isinstance(raw.get("bulanan"), dict) else {}
+        rev_list = [float(v) for v in (seri.get("pendapatan") or []) if v is not None]
+        if not rev_list and isinstance(bul.get("pendapatan"), list):
+            rev_list = [float(v) for v in bul["pendapatan"] if v is not None]
         if rev_list:
             n = min(12, len(rev_list))
-            out["pendapatan"] = sum(v for v in rev_list[-n:] if v is not None) * (12 / n)
+            out["pendapatan"] = sum(rev_list[-n:]) * (12.0 / n)
+
+        hpp_list = [float(v) for v in (bul.get("hpp") or []) if v is not None] if isinstance(bul.get("hpp"), list) else []
         if hpp_list:
             n = min(12, len(hpp_list))
-            out["hpp"] = sum(v for v in hpp_list[-n:] if v is not None) * (12 / n)
+            out["hpp"] = sum(hpp_list[-n:]) * (12.0 / n)
+        elif rev_list and isinstance(seri.get("gm"), list) and len(seri["gm"]) >= len(rev_list):
+            gm_tail = seri["gm"][-len(rev_list):]
+            n = min(12, len(rev_list))
+            hpp_est = [
+                r * (1.0 - float(g) / 100.0)
+                for r, g in zip(rev_list[-n:], gm_tail[-n:])
+                if r is not None and g is not None
+            ]
+            if hpp_est:
+                out["hpp"] = sum(hpp_est) * (12.0 / len(hpp_est))
+
         out["periode"] = meta.get("bulan_aktif") or ""
-        kpi_m = ((raw.get("kpi") or {}).get("month") or {}).get("prev") or []
-        for k in kpi_m:
+        kpi_root = raw.get("kpi") or {}
+        kpi_rows = (
+            ((kpi_root.get("ytd") or {}).get("yoy"))
+            or ((kpi_root.get("month") or {}).get("yoy"))
+            or ((kpi_root.get("month") or {}).get("prev"))
+            or []
+        )
+        for k in kpi_rows:
             if k.get("key") in ("dso", "dio", "dpo", "ccc"):
                 out[k["key"]] = k.get("v")
+        if out.get("hpp") is None and out.get("pendapatan") is not None:
+            gm_kpi = next((k.get("v") for k in kpi_rows if k.get("key") == "gross_margin"), None)
+            if gm_kpi is not None:
+                out["hpp"] = out["pendapatan"] * (1.0 - float(gm_kpi) / 100.0)
     return out
 
 
@@ -550,7 +580,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gaya", choices=["ringkas", "detail", "checklist"], default="")
     ap.add_argument("--target-dso-turun", type=float, default=15.0, help="Target penurunan DSO (hari, default: 15)")
     ap.add_argument("--target-dio-turun", type=float, default=20.0, help="Target penurunan DIO (hari, default: 20)")
-    ap.add_argument("--diskon-stok-pct", type=float, default=25.0, help="Asumsi diskon likuidasi stok mati (%, default: 25)")
+    ap.add_argument("--diskon-stok-pct", type=float, default=25.0, help="Asumsi diskon likuidasi stok mati (%%, default: 25)")
     ap.add_argument("--out-md", type=Path, help="Berkas Markdown keluaran")
     ap.add_argument("--out-json", type=Path, help="Berkas JSON keluaran")
     ap.add_argument("--diam", action="store_true")

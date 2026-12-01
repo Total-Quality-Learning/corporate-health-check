@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Ambil data emiten IDX (perusahaan Tbk) dari TradingView lewat pustaka TradingView-API (Mathieu2301, tidak resmi).
-//
-// Persiapan (sekali):  cd scripts && npm install          (butuh Node.js >= 20 dan akses internet)
+// Ambil data emiten IDX (perusahaan Tbk) dari TradingView scanner API (tidak resmi).
+// Bekerja langsung dengan fetch bawaan Node.js >= 20 (tanpa wajib npm install),
+// dengan fallback otomatis ke pustaka @mathieuc/tradingview bila terpasang.
 //
 // Pemakaian:
 //   node scripts/tv_emiten.mjs sektor                                  daftar sektor + jumlah emiten
@@ -9,25 +9,76 @@
 //   node scripts/tv_emiten.mjs daftar --cari garmen                    cari nama/kode emiten
 //   node scripts/tv_emiten.mjs ambil UNVR ICBP MYOR --out emiten.json  ambil data fundamental
 //
-// PERHATIAN: TradingView tidak menyediakan API data publik resmi. Pustaka ini memakai endpoint tidak resmi; data bisa
+// PERHATIAN: TradingView tidak menyediakan API data publik resmi. Endpoint ini tidak resmi; data bisa
 // tertunda, berbeda dengan laporan keuangan resmi, atau berhenti tersedia. Gunakan secara wajar dan verifikasi angka
 // penting ke laporan keuangan resmi (idx.co.id / situs emiten) sebelum dipakai mengambil keputusan.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+const SCANNER_URL = 'https://scanner.tradingview.com/indonesia/scan';
+const DEFAULT_HEADERS = {
+  'Content-Type': 'application/json',
+  'Accept': 'application/json, text/plain, */*',
+  'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+  'Origin': 'https://www.tradingview.com',
+  'Referer': 'https://www.tradingview.com/',
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+};
+
 let _getScreener;
-async function muatTradingView() {
-  if (_getScreener) return _getScreener;
+async function muatPustakaOpsional() {
+  if (_getScreener !== undefined) return _getScreener;
   try {
     const mod = await import('@mathieuc/tradingview');
-    _getScreener = mod.getScreener;
-    return _getScreener;
-  } catch (e) {
-    throw new Error(
-      'Paket @mathieuc/tradingview belum terpasang di skills/data-emiten/scripts/node_modules. ' +
-      'Jalankan /setup atau: python tools/setup.py (atau: cd skills/data-emiten/scripts && npm install).'
-    );
+    _getScreener = mod.getScreener || null;
+  } catch (_) {
+    _getScreener = null;
   }
+  return _getScreener;
+}
+
+async function fetchScreenerLangsung(query, timeoutMs = 15000) {
+  const payload = {
+    columns: query.columns,
+    range: query.range ?? [0, 50],
+    filter: query.filter ?? [],
+  };
+  if (query.sort) payload.sort = query.sort;
+  if (query.symbols) payload.symbols = { tickers: query.symbols };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res;
+  let teks;
+  try {
+    res = await fetch(SCANNER_URL, {
+      method: 'POST',
+      headers: DEFAULT_HEADERS,
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    });
+    teks = await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+
+  let data;
+  try {
+    data = teks ? JSON.parse(teks) : null;
+  } catch (_) {
+    data = null;
+  }
+  if (!res.ok || !data || !Array.isArray(data.data)) {
+    const snippet = (teks || '').replace(/\s+/g, ' ').slice(0, 140);
+    throw new Error(`HTTP ${res.status}${snippet ? ` (${snippet})` : ''}`);
+  }
+  return {
+    totalCount: data.totalCount ?? data.data.length,
+    rows: data.data.map((row) => ({
+      symbol: row.s,
+      values: Object.fromEntries(query.columns.map((col, idx) => [col, row.d[idx]])),
+    })),
+  };
 }
 
 function tulisJson(targetPath, data) {
@@ -53,17 +104,59 @@ const SINONIM = {
   kimia: ['chemicals'], kertas: ['pulp', 'paper'], plastik: ['containers/packaging', 'plastic'], kemasan: ['packaging'],
   distribusi: ['wholesale', 'distributors'], distributor: ['wholesale', 'distributors'], ritel: ['retail'],
   rokok: ['tobacco'], kosmetik: ['household/personal care'], elektronik: ['electronic'], mesin: ['industrial machinery'],
+  bank: ['banks', 'finance'], perbankan: ['banks', 'finance'], properti: ['real estate'], tambang: ['coal', 'minerals', 'metals'],
+  batubara: ['coal'], sawit: ['agricultural'], perkebunan: ['agricultural'], logistik: ['transportation', 'trucking', 'shipping'],
 };
+
+// alias sektor IDX-IC / bahasa Indonesia -> nama sektor TradingView
+const ALIAS_SEKTOR = {
+  'consumer non-cyclicals': 'consumer non-durables',
+  'consumer cyclicals': 'consumer durables',
+  'barang konsumen primer': 'consumer non-durables',
+  'barang konsumen non-primer': 'consumer durables',
+  'keuangan': 'finance',
+  'perbankan': 'finance',
+  'energi': 'energy minerals',
+  'tambang': 'non-energy minerals',
+  'barang baku': 'process industries',
+  'perindustrian': 'producer manufacturing',
+  'manufaktur': 'producer manufacturing',
+  'kesehatan': 'health technology',
+  'farmasi': 'health technology',
+  'ritel': 'retail trade',
+  'perdagangan': 'retail trade',
+  'distribusi': 'distribution services',
+  'transportasi': 'transportation',
+  'logistik': 'transportation',
+  'teknologi': 'technology services',
+  'telekomunikasi': 'communications',
+  'infrastruktur': 'utilities',
+  'utilitas': 'utilities',
+};
+
 const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
 async function screener(query, coba = 3) {
-  const getScreener = await muatTradingView();
   let galat;
   for (let i = 0; i < coba; i++) {
-    try { return await getScreener({ market: 'indonesia', ...query }); }
-    catch (e) { galat = e; await tidur(2000 * (i + 1)); }
+    try {
+      return await fetchScreenerLangsung(query, 15000);
+    } catch (e) {
+      galat = e;
+      const getScreener = await muatPustakaOpsional();
+      if (getScreener) {
+        try {
+          return await getScreener({ market: 'indonesia', ...query }, { headers: DEFAULT_HEADERS });
+        } catch (e2) {
+          galat = e2;
+        }
+      }
+      if (i + 1 < coba) await tidur(1200 * (i + 1));
+    }
   }
-  throw new Error(`Gagal menghubungi TradingView setelah ${coba} percobaan: ${galat?.message}. Periksa koneksi internet ` +
-    `atau coba lagi nanti. (Lingkungan AI tanpa akses internet tidak bisa memakai skill ini.)`);
+  throw new Error(
+    `Gagal menghubungi TradingView (scanner.tradingview.com) setelah ${coba} percobaan: ${galat?.message || galat}. ` +
+    `Periksa koneksi internet/firewall, atau gunakan berkas emiten.json secara offline.`
+  );
 }
 
 function argumen(argv) {
@@ -97,7 +190,12 @@ async function main() {
   }
   if (perintah === 'daftar') {
     let semua = await semuaEmiten();
-    if (o.sektor) semua = semua.filter((e) => (e.sektor || '').toLowerCase() === o.sektor.toLowerCase());
+    if (o.sektor) {
+      const sRaw = o.sektor.trim().toLowerCase();
+      const sTarget = ALIAS_SEKTOR[sRaw] || sRaw;
+      const cocokPersis = semua.filter((e) => (e.sektor || '').toLowerCase() === sTarget);
+      semua = cocokPersis.length ? cocokPersis : semua.filter((e) => (e.sektor || '').toLowerCase().includes(sTarget));
+    }
     if (o.industri) semua = semua.filter((e) => (e.industri || '').toLowerCase().includes(o.industri.toLowerCase()));
     if (o.cari) {
       const k = o.cari.toLowerCase();
@@ -122,7 +220,7 @@ async function main() {
     r.rows.forEach((x) => { emiten[x.values.name] = { simbol: x.symbol, ...x.values }; });
     const hilang = kode.filter((k) => !emiten[k]);
     const hasil = {
-      sumber: 'TradingView melalui TradingView-API (github.com/Mathieu2301/TradingView-API), sumber TIDAK RESMI',
+      sumber: 'TradingView Scanner API (sumber TIDAK RESMI)',
       catatan: 'Nilai uang dalam Rupiah penuh. *_fy = tahun buku terakhir yang tersedia; *_fy_h = riwayat tahunan, indeks 0 = terbaru.',
       diambil: new Date().toISOString(),
       emiten,

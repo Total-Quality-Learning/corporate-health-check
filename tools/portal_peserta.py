@@ -167,7 +167,7 @@ def info_aplikasi() -> dict:
             "rkap": (SK / "rkap-dan-budget-tahunan" / "scripts" / "susun_rkap.py").is_file(),
             "report_kombinasi": (ROOT / "tools" / "susun_report_kombinasi.py").is_file(),
             "ekspor_pptx": (ROOT / "tools" / "ekspor_pptx.py").is_file() and importlib.util.find_spec("pptx") is not None,
-            "emiten_node": bool(shutil.which("node")) and (SK / "data-emiten" / "scripts" / "node_modules").is_dir(),
+            "emiten_node": bool(shutil.which("node")) or (SK / "data-emiten" / "scripts" / "ambil_emiten.py").is_file(),
         },
         "ai_presets": [
             {"id": k, "label": v["label"], "deskripsi": v["deskripsi"]}
@@ -827,41 +827,66 @@ def jalankan_ekonomi_daerah(store: JobStore, payload: dict) -> tuple[int, dict]:
 NODE_MODULES = SK / "data-emiten" / "scripts" / "node_modules"
 
 
-def _run_node(*args) -> subprocess.CompletedProcess[str]:
+def _run_node(*args, timeout: int = 45) -> subprocess.CompletedProcess[str]:
     node = shutil.which("node")
     if not node:
         return subprocess.CompletedProcess(args, 1, "", "Node.js (>= 20) belum terpasang di sistem.")
-    if not (NODE_MODULES / "@mathieuc" / "tradingview").is_dir():
-        return subprocess.CompletedProcess(
-            args, 1, "",
-            "Paket Node untuk data emiten belum terpasang. Jalankan sekali: "
-            "cd skills/data-emiten/scripts && npm install",
+    try:
+        return subprocess.run(
+            [node, *map(str, args)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            cwd=str(SK / "data-emiten/scripts"),
+            timeout=timeout,
         )
-    return subprocess.run(
-        [node, *map(str, args)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=str(SK / "data-emiten/scripts"),
-    )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 1, "", f"Koneksi TradingView melebihi batas waktu ({timeout} detik).")
+
+
+def _run_emiten_cli(*args) -> subprocess.CompletedProcess[str]:
+    """Jalankan penarik data emiten IDX: coba Node (tv_emiten.mjs), fallback otomatis ke Python (ambil_emiten.py)."""
+    tv_script = SK / "data-emiten/scripts/tv_emiten.mjs"
+    py_script = SK / "data-emiten/scripts/ambil_emiten.py"
+    p_node: subprocess.CompletedProcess[str] | None = None
+    if shutil.which("node") and tv_script.is_file():
+        p_node = _run_node(tv_script, *args)
+        if p_node.returncode == 0:
+            return p_node
+    if py_script.is_file():
+        try:
+            p_py = subprocess.run(
+                [sys.executable, str(py_script), *map(str, args)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                cwd=str(SK / "data-emiten/scripts"),
+                timeout=45,
+            )
+            if p_py.returncode == 0 or p_node is None:
+                return p_py
+            return p_py
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(args, 1, "", "Koneksi TradingView melebihi batas waktu (45 detik).")
+    return p_node or subprocess.CompletedProcess(args, 1, "", "Skrip penarik data emiten tidak ditemukan.")
 
 
 def jalankan_emiten(store: JobStore, payload: dict) -> tuple[int, dict]:
     """Cari atau bandingkan emiten IDX via data-emiten (TradingView)."""
-    tv_script = SK / "data-emiten/scripts/tv_emiten.mjs"
     ringkas_script = SK / "data-emiten/scripts/ringkas_emiten.py"
     action = (payload.get("action") or "bandingkan").strip()
 
     job_id, job_dir = store.buat_job()
     if action == "daftar":
         out_daftar = job_dir / "daftar-emiten.json"
-        cmd: list[Any] = [tv_script, "daftar", "--limit", str(payload.get("limit") or 15), "--json", out_daftar]
+        cmd: list[Any] = ["daftar", "--limit", str(payload.get("limit") or 15), "--json", out_daftar]
         if payload.get("cari"):
             cmd += ["--cari", str(payload["cari"]).strip()]
         if payload.get("sektor"):
             cmd += ["--sektor", str(payload["sektor"]).strip()]
-        proc = _run_node(*cmd)
+        proc = _run_emiten_cli(*cmd)
         if proc.returncode != 0:
             shutil.rmtree(job_dir, ignore_errors=True)
             return 400, {"ok": False, "error": _pesan_galat(proc)}
@@ -881,7 +906,7 @@ def jalankan_emiten(store: JobStore, payload: dict) -> tuple[int, dict]:
         if not kodes:
             shutil.rmtree(job_dir, ignore_errors=True)
             return 400, {"ok": False, "error": "Masukkan kode emiten (mis. UNVR ICBP MYOR) atau unggah emiten.json."}
-        p_tv = _run_node(tv_script, "ambil", *kodes[:15], "--out", em_json)
+        p_tv = _run_emiten_cli("ambil", *kodes[:15], "--out", em_json)
         if p_tv.returncode != 0:
             shutil.rmtree(job_dir, ignore_errors=True)
             return 400, {"ok": False, "error": _pesan_galat(p_tv)}

@@ -94,13 +94,25 @@ class PortalPesertaTest(unittest.TestCase):
         buka.assert_not_called()
         self.assertEqual(js.call_args.kwargs["max_jobs"], 7)
 
-    def test_emiten_tanpa_paket_node_pesan_jelas(self):
+    def test_emiten_fallback_python_dan_galat_jaringan_jelas(self):
+        import subprocess
         from unittest import mock
 
-        with mock.patch.object(pp, "NODE_MODULES", Path(self.tmp.name) / "tidak-ada"),                 mock.patch.object(pp.shutil, "which", return_value="node"):
+        # 1) Bila kedua penarik gagal (mis. offline), kembalikan HTTP 400 JSON dengan pesan jelas.
+        gagal = subprocess.CompletedProcess(["emiten"], 1, "", "GAGAL: Gagal menghubungi TradingView (simulasi offline).")
+        with mock.patch.object(pp, "_run_emiten_cli", return_value=gagal):
             status, _, raw = http_req(f"{self.base}/api/emiten", {"kode": "UNVR"})
         self.assertEqual(status, 400)
-        self.assertIn("npm install", json.loads(raw.decode("utf-8"))["error"])
+        self.assertIn("TradingView", json.loads(raw.decode("utf-8"))["error"])
+
+        # 2) Bila Node tidak tersedia, _run_emiten_cli otomatis jatuh ke ambil_emiten.py.
+        p_ok = subprocess.CompletedProcess(["python"], 0, "ok", "")
+        with mock.patch.object(pp.shutil, "which", return_value=None), mock.patch.object(
+            pp.subprocess, "run", return_value=p_ok
+        ) as m_run:
+            res = pp._run_emiten_cli("daftar", "--limit", "1")
+        self.assertEqual(res.returncode, 0)
+        self.assertIn("ambil_emiten.py", str(m_run.call_args[0][0][1]))
 
     def test_laporan_analisa_sample_dan_samarkan(self):
         status, _, raw = http_req(
