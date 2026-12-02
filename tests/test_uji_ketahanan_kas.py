@@ -111,6 +111,30 @@ class UjiKetahananKas(unittest.TestCase):
             self.assertEqual(len(data["skenario"][0]["jalur_kas"]), 6)
             self.assertIn("Uji balik", md.read_text(encoding="utf-8"))
 
+    def test_lk_tahunan_json_dan_validasi_g1(self):
+        lk_path = ROOT / "sample-data/01-manufaktur-garmen/lk-tahunan.json"
+        with tempfile.TemporaryDirectory() as t:
+            js = Path(t) / "stress_tahunan.json"
+            r = subprocess.run(
+                [sys.executable, str(SKRIP), str(lk_path), "--horizon", "6", "--batas-dscr", "1.25",
+                 "--batas-icr", "2", "--out-json", str(js), "--diam"],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertEqual(r.returncode, 0, r.stderr)
+            data = json.loads(js.read_text(encoding="utf-8"))
+            self.assertEqual(data["horizon"], 6)
+            self.assertAlmostEqual(data["kas_kini"], 6530.0, places=2)
+            self.assertIn("LK tahunan", data["asumsi"])
+
+            # Neraca tahunan tidak seimbang harus ditolak G1 (exit code 2)
+            bad = json.loads(lk_path.read_text(encoding="utf-8"))
+            bad["neraca"]["total_aset"]["2025"] += 500
+            bad_path = Path(t) / "bad.json"
+            bad_path.write_text(json.dumps(bad), encoding="utf-8")
+            r2 = subprocess.run([sys.executable, str(SKRIP), str(bad_path), "--diam"],
+                                capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r2.returncode, 2, r2.stderr)
+
     def test_zip_mandiri(self):
         """Zip skill membawa analisa.py & baca_paket.py sehingga jalan tanpa folder laporan-analisa."""
         with tempfile.TemporaryDirectory() as t:

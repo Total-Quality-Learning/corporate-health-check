@@ -66,6 +66,119 @@ class SkenarioError(Exception):
 
 
 # ================================================================ dasar ===
+def _paket_dari_lk_tahunan(lk: dict) -> dict:
+    """Konversi LK tahunan (lk-tahunan.json / lk-samaran.json) menjadi paket 3-bulan run-rate untuk stress test."""
+    periode = [str(p) for p in (lk.get("periode") or [])]
+    if not periode:
+        raise PaketError("LK tahunan tidak memiliki daftar 'periode'.")
+    p = periode[-1]
+    p_prev = periode[-2] if len(periode) >= 2 else None
+    n = lk.get("neraca") or {}
+    lr = lk.get("laba_rugi") or {}
+    ak = lk.get("arus_kas") or {}
+
+    def vn(k: str, pr: str = p) -> float:
+        v = (n.get(k) or {}).get(pr)
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+
+    def vlr(k: str, pr: str = p) -> float:
+        v = (lr.get(k) or {}).get(pr)
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+
+    def vak(k: str, pr: str = p) -> float:
+        v = (ak.get(k) or {}).get(pr)
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+
+    # Tentukan 3 label bulan akhir periode (mis. 2025 -> 2025-10, 2025-11, 2025-12; bila disamarkan 'T' -> 2000-10..12)
+    tahun = int(p) if p.isdigit() and len(p) == 4 else 2000
+    bulan3 = [f"{tahun:04d}-10", f"{tahun:04d}-11", f"{tahun:04d}-12"]
+
+    def bagi12(val: float) -> dict[str, float]:
+        return {b: val / 12.0 for b in bulan3}
+
+    def tetap3(val: float) -> dict[str, float]:
+        return {b: val for b in bulan3}
+
+    hpp_total = vlr("beban_pokok_penjualan")
+    dep = vlr("penyusutan")
+    hpp_bahan = max(0.0, hpp_total - dep)
+    hpp_dep = min(dep, hpp_total)
+    opex_dep = max(0.0, dep - hpp_dep)
+    beban_jual = vlr("beban_penjualan")
+    beban_ga = vlr("beban_umum_administrasi")
+    if beban_ga == 0.0 and vlr("beban_usaha") > 0.0:
+        beban_ga = max(0.0, vlr("beban_usaha") - beban_jual - opex_dep)
+
+    cicilan_jp = max(0.0, vn("utang_bank_jangka_panjang", p_prev) - vn("utang_bank_jangka_panjang", p)) if p_prev else 0.0
+    ekuitas = vn("total_ekuitas")
+    saldo_laba = vn("saldo_laba")
+    modal_disetor = ekuitas - saldo_laba
+
+    # Cek keseimbangan eksplisit LK tahunan (bila total_aset vs total_liabilitas_dan_ekuitas tidak cocok, pertahankan selisih di kas agar G1 gagal)
+    ta_lk = vn("total_aset")
+    tle_lk = vn("total_liabilitas_dan_ekuitas")
+    selisih_lk = (ta_lk - tle_lk) if (ta_lk and tle_lk) else 0.0
+
+    paket = {
+        "info": {
+            "perusahaan": lk.get("perusahaan", ""),
+            "mata_uang": lk.get("mata_uang", "IDR"),
+            "satuan": lk.get("satuan", "juta"),
+            "bulan_aktif": bulan3[-1],
+            "_sumber_tahunan": p,
+        },
+        "laba_rugi": {
+            "pendapatan": bagi12(vlr("pendapatan")),
+            "hpp_bahan": bagi12(hpp_bahan),
+            "hpp_upah": bagi12(0.0),
+            "hpp_overhead": bagi12(0.0),
+            "hpp_penyusutan": bagi12(hpp_dep),
+            "beban_penjualan": bagi12(beban_jual),
+            "beban_umum_adm": bagi12(beban_ga),
+            "beban_penyusutan_usaha": bagi12(opex_dep),
+            "pendapatan_beban_lain": bagi12(vlr("pendapatan_beban_lain")),
+            "beban_bunga": bagi12(vlr("beban_bunga")),
+            "beban_pajak": bagi12(vlr("beban_pajak")),
+        },
+        "neraca": {
+            "kas": tetap3(vn("kas_dan_setara_kas") + selisih_lk),
+            "piutang_usaha_bruto": tetap3(vn("piutang_usaha")),
+            "cadangan_kerugian_piutang": tetap3(0.0),
+            "persediaan_bahan_baku": tetap3(vn("persediaan")),
+            "persediaan_barang_dalam_proses": tetap3(0.0),
+            "persediaan_barang_jadi": tetap3(0.0),
+            "uang_muka_dan_dibayar_dimuka": tetap3(vn("aset_lancar_lainnya")),
+            "aset_tetap_perolehan": tetap3(vn("aset_tetap_neto")),
+            "akumulasi_penyusutan": tetap3(0.0),
+            "aset_tidak_lancar_lain": tetap3(vn("aset_tidak_lancar_lainnya")),
+            "utang_usaha": tetap3(vn("utang_usaha")),
+            "utang_bank_pendek": tetap3(vn("utang_bank_jangka_pendek")),
+            "bagian_lancar_utang_panjang": tetap3(0.0),
+            "beban_akrual": tetap3(vn("liabilitas_jangka_pendek_lainnya")),
+            "utang_pajak": tetap3(0.0),
+            "utang_bank_panjang": tetap3(vn("utang_bank_jangka_panjang")),
+            "liabilitas_imbalan_kerja": tetap3(vn("liabilitas_jangka_panjang_lainnya")),
+            "modal_disetor": tetap3(modal_disetor),
+            "saldo_laba": tetap3(saldo_laba),
+        },
+        "arus_kas": {
+            "arus_kas_operasi": bagi12(vak("arus_kas_operasi")),
+            "belanja_modal": bagi12(abs(vak("belanja_modal") or vak("arus_kas_investasi"))),
+            "pembayaran_pinjaman_panjang": bagi12(cicilan_jp),
+        },
+    }
+    return paket
+
+
+def baca_input(path: Path) -> dict:
+    """Baca paket bulanan (Excel/JSON) atau LK tahunan JSON (lk-tahunan.json / lk-samaran.json)."""
+    if path.suffix.lower() == ".json":
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        if isinstance(raw, dict) and "info" not in raw and {"periode", "neraca", "laba_rugi", "arus_kas"} <= set(raw):
+            return _paket_dari_lk_tahunan(raw)
+    return baca(path)
+
+
 def cek_neraca(paket: dict, f: Fmt) -> list:
     """Jalankan gerbang validasi laporan-analisa (G1 neraca seimbang wajib lulus)."""
     obj = SimpleNamespace(p=paket, d=Data(paket), f=f)
@@ -229,16 +342,26 @@ def analisa(paket: dict, skenario: list | None = None, horizon: int = 3, kas_min
         {"guncangan": "Penagihan molor", "satuan": "hari", "nilai": uji_balik(a, horizon, kas_min, "tambah_dso_hari", 365, 1)},
     ]
     bulan = [geser(a["bulan_aktif"], t) for t in range(1, horizon + 1)]
+    asumsi_dasar = (
+        "Arus kas dasar per bulan = rata-rata 3 bulan terakhir (arus kas operasi - belanja modal - cicilan "
+        "pinjaman). Penjualan memengaruhi kas lewat margin kontribusi (pendapatan - bahan - beban "
+        "penjualan). Perubahan hari piutang/persediaan/utang usaha dihitung sekali di bulan mulai. "
+        "Kas minimum bawaan = 1 bulan biaya tetap tunai (upah, overhead, beban umum). DSCR = EBITDA / "
+        "(bunga + cicilan) per bulan setelah guncangan. Tanpa pinjaman baru kecuali plafon yang disebut. "
+        "Perhitungan deterministik sederhana, bukan simulasi atau proyeksi resmi."
+    )
+    if info.get("_sumber_tahunan"):
+        asumsi_dasar = (
+            f"Masukan berupa LK tahunan (periode {info['_sumber_tahunan']}): pos laba rugi & arus kas dibagi 12 "
+            f"untuk estimasi rata-rata bulanan; saldo kas & utang bank memakai saldo akhir periode "
+            f"{info['_sumber_tahunan']}; biaya tetap tunai menggunakan beban umum & administrasi/12 karena "
+            f"rincian upah/overhead HPP tidak dipisah di LK tahunan. "
+        ) + asumsi_dasar
     return {"versi": VERSI, "perusahaan": info.get("perusahaan", ""), "satuan": info.get("satuan", "juta"),
             "bulan_aktif": a["bulan_aktif"], "bulan_proyeksi": bulan, "horizon": horizon,
             "kas_kini": a["kas"], "kas_minimum": kas_min, "plafon_tersedia": plafon, "dasar": a,
             "gerbang": gerbang, "skenario": hasil, "uji_balik": balik,
-            "asumsi": ("Arus kas dasar per bulan = rata-rata 3 bulan terakhir (arus kas operasi - belanja modal - cicilan "
-                       "pinjaman). Penjualan memengaruhi kas lewat margin kontribusi (pendapatan - bahan - beban "
-                       "penjualan). Perubahan hari piutang/persediaan/utang usaha dihitung sekali di bulan mulai. "
-                       "Kas minimum bawaan = 1 bulan biaya tetap tunai (upah, overhead, beban umum). DSCR = EBITDA / "
-                       "(bunga + cicilan) per bulan setelah guncangan. Tanpa pinjaman baru kecuali plafon yang disebut. "
-                       "Perhitungan deterministik sederhana, bukan simulasi atau proyeksi resmi."),
+            "asumsi": asumsi_dasar,
             "_fmt": f}
 
 
@@ -308,7 +431,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     cfg: dict = {}
     try:
-        paket = baca(a.paket)
+        paket = baca_input(a.paket)
         if a.skenario:
             cfg = json.loads(a.skenario.read_text(encoding="utf-8"))
             if isinstance(cfg, list):
