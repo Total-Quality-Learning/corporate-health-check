@@ -563,14 +563,14 @@ function updateSimHarga(){
   const h = hitungDomain(b, SIM);
   const pctNi = b.laba_bersih ? (h.dNi / Math.abs(b.laba_bersih) * 100) : null;
   const wfItems = [
-    {label:'Laba basis', v:b.laba_bersih, teks:fmtUangJt(b.laba_bersih), total:true},
-    {label:'Harga/Disk', v:h.effHarga, teks:fmtUangJt(h.effHarga,true)},
+    {label:'Untung sekarang', v:b.laba_bersih, teks:fmtUangJt(b.laba_bersih), total:true},
+    {label:'Harga/Diskon', v:h.effHarga, teks:fmtUangJt(h.effHarga,true)},
     {label:'Vol Sales', v:h.effVol, teks:fmtUangJt(h.effVol,true)},
     {label:'Bahan', v:h.effBahan, teks:fmtUangJt(h.effBahan,true)},
     {label:'SDM/Upah', v:h.effUpah, teks:fmtUangJt(h.effUpah,true)},
     {label:'Ops & BBM', v:h.effOpsBbm, teks:fmtUangJt(h.effOpsBbm,true)},
     {label:'Umum/Bunga', v:h.effUmum + h.effBunga, teks:fmtUangJt(h.effUmum + h.effBunga,true)},
-    {label:'Proyeksi', v:h.ni1, teks:fmtUangJt(h.ni1), total:true},
+    {label:'Proyeksi untung', v:h.ni1, teks:fmtUangJt(h.ni1), total:true},
   ];
   const posHtmlRows = h.posRows.map(([nm, v0, v1, isRev])=>{
     const d = v1 - v0;
@@ -589,16 +589,20 @@ function updateSimHarga(){
   });
   out.innerHTML = `
     <div class="mini-cards">
-      <div class="mcard"><div class="ml">Pendapatan Proyeksi (${esc(P().short)})</div><div class="mv">${esc(fmtUangJt(h.rev1))}</div><div class="ms">Basis: ${esc(fmtUangJt(b.pendapatan))}</div></div>
+      <div class="mcard"><div class="ml">Pendapatan Proyeksi (${esc(P().short)})</div><div class="mv">${esc(fmtUangJt(h.rev1))}</div><div class="ms">Keuangan sekarang: ${esc(fmtUangJt(b.pendapatan))}</div></div>
       <div class="mcard"><div class="ml">Total Biaya Lintas Domain</div><div class="mv">${esc(fmtUangJt(h.totBiaya1))}</div><div class="ms">Selisih ${esc(fmtUangJt(h.totBiaya1 - h.totBiaya0, true))}</div></div>
-      <div class="mcard"><div class="ml">Laba Bersih Proyeksi</div><div class="mv ${h.dNi>=0?'good':'bad'}">${esc(fmtUangJt(h.ni1))}</div><div class="ms">Selisih ${esc(fmtUangJt(h.dNi,true))}${pctNi!=null?' ('+(pctNi>=0?'+':'')+fmtId(pctNi,1)+'%)':''}</div></div>
+      <div class="mcard"><div class="ml">Proyeksi Untung Perusahaan</div><div class="mv ${h.dNi>=0?'good':'bad'}">${esc(fmtUangJt(h.ni1))}</div><div class="ms">Untung sekarang ${esc(fmtUangJt(b.laba_bersih))} | Selisih ${esc(fmtUangJt(h.dNi,true))}${pctNi!=null?' ('+(pctNi>=0?'+':'')+fmtId(pctNi,1)+'%)':''}</div></div>
       <div class="mcard"><div class="ml">Margin &amp; Batas Turun Harga</div><div class="mv">${fmtId(h.gm1,1)}% / ${fmtId(h.nm1,1)}%</div><div class="ms">GM / NM | Impas turun harga ${fmtId(h.beDrop,1)}%</div></div>
     </div>
-    <div class="viz" style="margin-bottom:12px"><div class="cap">Jembatan Dampak Laba Bersih per Pos Domain (Basis → Proyeksi)</div><div class="sub">Tarif pajak efektif ${fmtId((b.tarif_pajak||0.22)*100,1)}% | Basis periode ${esc(P().short)}</div>${waterfall(wfItems)}</div>
-    <div class="viz" style="margin-bottom:12px"><div class="cap">Rincian Dampak Biaya &amp; Pendapatan per Pos Domain</div>
-      ${tbl(['Pos Domain','Basis ('+P().short+')','Proyeksi Skenario','Selisih Rp','Perubahan'], posHtmlRows, [1,2,3,4])}
+    <div class="viz" style="margin-bottom:12px">
+      <div class="cap">Jembatan Untung Perusahaan per Pos Domain (Untung Sekarang → Proyeksi Untung)</div>
+      <div class="sub"><b>Untung sekarang</b> = untung bersih perusahaan dari laporan keuangan sekarang (${esc(P().short)}). <b>Proyeksi untung</b> = proyeksi untung perusahaan setelah simulasi (tarif pajak efektif ${fmtId((b.tarif_pajak||0.22)*100,1)}%).</div>
+      ${waterfall(wfItems)}
     </div>
-    <div class="viz"><div class="cap">Matriks Sensitivitas 2D: Harga Jual vs Perubahan Harga Bahan Baku</div><div class="sub">Menampilkan Laba Bersih &amp; Margin Kotor (GM%) pada skenario volume ${SIM.vol>=0?'+':''}${SIM.vol}%, BBM ${SIM.bbm>=0?'+':''}${SIM.bbm}%, upah ${SIM.upah>=0?'+':''}${SIM.upah}%</div>
+    <div class="viz" style="margin-bottom:12px"><div class="cap">Rincian Dampak Biaya &amp; Pendapatan per Pos Domain</div>
+      ${tbl(['Pos Domain','Sekarang ('+P().short+')','Proyeksi Simulasi','Selisih Rp','Perubahan'], posHtmlRows, [1,2,3,4])}
+    </div>
+    <div class="viz"><div class="cap">Matriks Sensitivitas 2D: Harga Jual vs Perubahan Harga Bahan Baku</div><div class="sub">Menampilkan proyeksi untung perusahaan &amp; Margin Kotor (GM%) pada volume ${SIM.vol>=0?'+':''}${SIM.vol}%, potongan diskon/retur ${SIM.diskon}%, BBM ${SIM.bbm>=0?'+':''}${SIM.bbm}%, upah ${SIM.upah>=0?'+':''}${SIM.upah}%</div>
     ${tbl(['Harga \\ Bahan'].concat(cSteps.map(c=>'Bahan '+(c>0?'+':'')+c+'%')), matRows, [1,2,3,4,5])}</div>`;
 }
 
@@ -667,7 +671,7 @@ function tabSimulasi(){
         <div class="small muted" style="font-weight:700;margin-top:8px">DOMAIN SALES &amp; HARGA</div>
         <div class="sim-ctrl"><div class="top-row"><span>Harga Jual Aku Naikkan / Turunkan</span><b id="lbl-sh">${SIM.harga>=0?'+':''}${SIM.harga}%</b></div><input id="sl-sh" type="range" min="-15" max="15" step="0.5" value="${SIM.harga}"></div>
         <div class="sim-ctrl"><div class="top-row"><span>Penurunan / Kenaikan Volume Sales</span><b id="lbl-sv">${SIM.vol>=0?'+':''}${SIM.vol}%</b></div><input id="sl-sv" type="range" min="-30" max="30" step="1" value="${SIM.vol}"></div>
-        <div class="sim-ctrl"><div class="top-row"><span>Potong Diskon &amp; Retur (% omzet)</span><b id="lbl-sd">${SIM.diskon>=0?'+':''}${SIM.diskon}%</b></div><input id="sl-sd" type="range" min="-5" max="5" step="0.5" value="${SIM.diskon}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Potongan Diskon &amp; Retur (% omzet, 0 s.d. minus)</span><b id="lbl-sd">${SIM.diskon}%</b></div><input id="sl-sd" type="range" min="-15" max="0" step="0.5" value="${SIM.diskon}"></div>
         <div class="small muted" style="font-weight:700;margin-top:10px;border-top:1px solid var(--line);padding-top:8px">DOMAIN BAHAN BAKU &amp; SDM</div>
         <div class="sim-ctrl"><div class="top-row"><span>Harga Bahan Baku / Pembelian</span><b id="lbl-sbh">${SIM.bahan>=0?'+':''}${SIM.bahan}%</b></div><input id="sl-sbh" type="range" min="-15" max="25" step="1" value="${SIM.bahan}"></div>
         <div class="sim-ctrl"><div class="top-row"><span>Upah Langsung / Kenaikan UMP</span><b id="lbl-sup">${SIM.upah>=0?'+':''}${SIM.upah}%</b></div><input id="sl-sup" type="range" min="-10" max="25" step="1" value="${SIM.upah}"></div>
@@ -936,7 +940,7 @@ function bindInteractive(){
   };
   bindRng('#sl-sh','harga','#lbl-sh',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
   bindRng('#sl-sv','vol','#lbl-sv',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
-  bindRng('#sl-sd','diskon','#lbl-sd',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-sd','diskon','#lbl-sd',v=>v+'%', updateSimHarga);
   bindRng('#sl-sbh','bahan','#lbl-sbh',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
   bindRng('#sl-sup','upah','#lbl-sup',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
   bindRng('#sl-sbbm','bbm','#lbl-sbbm',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
