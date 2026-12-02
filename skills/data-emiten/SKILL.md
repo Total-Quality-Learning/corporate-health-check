@@ -7,11 +7,14 @@ description: Mencari dan menarik data fundamental perusahaan terbuka (Tbk) di Bu
 
 Peserta cukup memilih perusahaan Tbk; skrip menarik datanya. **Sumber tidak resmi**, selalu sampaikan batasannya.
 
-## Prasyarat
+## Prasyarat & Fallback Otomatis Saat TradingView Diblokir
 
-- Node.js >= 20 atau Python >= 3.8 dan akses internet. Skrip `scripts/tv_emiten.mjs` (Node.js) dan `scripts/ambil_emiten.py` (Python standar) keduanya berjalan langsung tanpa wajib `npm install`. Jalankan `/setup` (`python tools/setup.py`) dari root repo bila ingin memasang semua dependensi opsional sekaligus.
-- Lingkungan AI tanpa akses internet (mis. sebagian sandbox eksekusi kode) tidak bisa memakai skill ini; sampaikan
-  ke pengguna dan sarankan menjalankannya di komputer sendiri.
+- Node.js >= 20 atau Python >= 3.8. Skrip `scripts/tv_emiten.mjs` (Node.js) dan `scripts/ambil_emiten.py` (Python standar) berjalan langsung tanpa wajib `npm install`.
+- **Fallback otomatis saat TradingView diblokir / sandbox tanpa internet:**
+  1. Skrip pertama mencoba TradingView Scanner langsung (live).
+  2. Jika gagal atau diblokir firewall/sandbox, skrip otomatis mencoba Custom API (`--api-url` atau env `EMITEN_API_URL`, opsional `EMITEN_API_KEY`).
+  3. Jika tetap tidak terjangkau (atau memakai `--offline`), skrip **otomatis beralih ke Snapshot Lokal Emiten IDX** (`references/snapshot-emiten-idx.json`, 172 emiten lintas sektor + cache `datamart/emiten_cache.json`) sehingga analisis pembanding tetap berjalan deterministik tanpa mengarang angka.
+  4. Selalu sampaikan tanggal snapshot dan batasan sumber (TradingView tidak resmi; verifikasi angka terbaru ke idx.co.id).
 
 ## Larangan utama: tanpa skrip, tanpa angka
 

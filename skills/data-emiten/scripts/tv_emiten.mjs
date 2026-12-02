@@ -12,8 +12,45 @@
 // PERHATIAN: TradingView tidak menyediakan API data publik resmi. Endpoint ini tidak resmi; data bisa
 // tertunda, berbeda dengan laporan keuangan resmi, atau berhenti tersedia. Gunakan secara wajar dan verifikasi angka
 // penting ke laporan keuangan resmi (idx.co.id / situs emiten) sebelum dipakai mengambil keputusan.
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SNAPSHOT_PATH = join(HERE, '..', 'references', 'snapshot-emiten-idx.json');
+
+function muatSnapshotLokal() {
+  const emiten = {};
+  let diambil = '';
+  if (existsSync(SNAPSHOT_PATH)) {
+    try {
+      const snap = JSON.parse(readFileSync(SNAPSHOT_PATH, 'utf8'));
+      Object.assign(emiten, snap.emiten || {});
+      diambil = snap.diambil || '';
+    } catch (_) {}
+  }
+  const cachePath = process.env.CHC_EMITEN_CACHE || join(HERE, '..', '..', '..', 'datamart', 'emiten_cache.json');
+  if (existsSync(cachePath)) {
+    try {
+      const c = JSON.parse(readFileSync(cachePath, 'utf8'));
+      Object.assign(emiten, c.emiten || {});
+      if (c.diambil) diambil = c.diambil;
+    } catch (_) {}
+  }
+  return { diambil, emiten };
+}
+
+function dariSnapshotDaftar(snap) {
+  return Object.entries(snap.emiten || {})
+    .map(([kode, v]) => ({
+      kode: v.name || kode,
+      nama: v.description || kode,
+      sektor: v.sector || '-',
+      industri: v.industry || '-',
+      kapitalisasi: v.market_cap_basic ?? null,
+    }))
+    .sort((a, b) => (b.kapitalisasi || 0) - (a.kapitalisasi || 0));
+}
 
 const SCANNER_URL = 'https://scanner.tradingview.com/indonesia/scan';
 const DEFAULT_HEADERS = {
@@ -161,8 +198,13 @@ async function screener(query, coba = 3) {
 
 function argumen(argv) {
   const opsi = { _: [] };
+  const boolFlags = new Set(['offline', 'tanpa-snapshot']);
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith('--')) { opsi[argv[i].slice(2)] = argv[i + 1]; i++; } else opsi._.push(argv[i]);
+    if (argv[i].startsWith('--')) {
+      const k = argv[i].slice(2);
+      if (boolFlags.has(k)) { opsi[k] = true; }
+      else { opsi[k] = argv[i + 1]; i++; }
+    } else opsi._.push(argv[i]);
   }
   return opsi;
 }
@@ -170,26 +212,64 @@ const filterSaham = [{ left: 'type', operation: 'equal', right: 'stock' }];
 const rupiah = (v) => v == null ? '-' : (Math.abs(v) >= 1e12 ? (v / 1e12).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' T'
   : (v / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 0 }) + ' M');
 
-async function semuaEmiten() {
-  const r = await screener({ columns: ['name', 'description', 'sector', 'industry', 'market_cap_basic'], filter: filterSaham,
-    sort: { sortBy: 'market_cap_basic', sortOrder: 'desc' }, range: [0, 3000] });
-  return r.rows.map((x) => ({ kode: x.values.name, nama: x.values.description, sektor: x.values.sector,
-    industri: x.values.industry, kapitalisasi: x.values.market_cap_basic }));
+async function semuaEmiten(o = {}) {
+  let errTv = '';
+  if (!o.offline) {
+    try {
+      const r = await screener({ columns: ['name', 'description', 'sector', 'industry', 'market_cap_basic'], filter: filterSaham,
+        sort: { sortBy: 'market_cap_basic', sortOrder: 'desc' }, range: [0, 3000] }, 2);
+      return {
+        rows: r.rows.map((x) => ({ kode: x.values.name, nama: x.values.description, sektor: x.values.sector,
+          industri: x.values.industry, kapitalisasi: x.values.market_cap_basic })),
+        sumber: 'TradingView (tidak resmi)',
+      };
+    } catch (e) {
+      errTv = e?.message || String(e);
+    }
+  }
+  const apiUrl = (o['api-url'] || process.env.EMITEN_API_URL || '').trim();
+  const apiKey = (o['api-key'] || process.env.EMITEN_API_KEY || '').trim();
+  if (!o.offline && apiUrl) {
+    try {
+      const sep = apiUrl.includes('?') ? '&' : '?';
+      const hdrs = { Accept: 'application/json' };
+      if (apiKey) hdrs.Authorization = apiKey.toLowerCase().startsWith('bearer ') ? apiKey : `Bearer ${apiKey}`;
+      const res = await fetch(`${apiUrl}${sep}cmd=daftar`, { headers: hdrs });
+      const raw = await res.json();
+      if (res.ok && raw && raw.emiten) return { rows: dariSnapshotDaftar(raw), sumber: `API Emiten Kustom (${apiUrl})` };
+      if (res.ok && Array.isArray(raw) && raw.length) return { rows: raw, sumber: `API Emiten Kustom (${apiUrl})` };
+    } catch (e) {
+      errTv = errTv ? `${errTv}; API kustom: ${e.message}` : e.message;
+    }
+  }
+  if (!o['tanpa-snapshot']) {
+    const snap = muatSnapshotLokal();
+    const rows = dariSnapshotDaftar(snap);
+    if (rows.length) {
+      const tgl = (snap.diambil || '').slice(0, 10) || 'tersimpan';
+      if (!o.offline) {
+        console.error(`PERINGATAN: Koneksi TradingView diblokir/tidak terjangkau; beralih otomatis ke Snapshot Lokal Emiten IDX (${rows.length} emiten, tgl ${tgl}).`);
+      }
+      return { rows, sumber: `Snapshot Lokal Emiten IDX (${rows.length} emiten, tgl ${tgl}; fallback saat TradingView diblokir)` };
+    }
+  }
+  throw new Error(errTv || 'Gagal menghubungi TradingView dan snapshot lokal tidak tersedia.');
 }
 
 async function main() {
   const [perintah, ...sisa] = process.argv.slice(2);
   const o = argumen(sisa);
   if (perintah === 'sektor') {
-    const semua = await semuaEmiten();
+    const { rows: semua, sumber } = await semuaEmiten(o);
     const hit = {};
     semua.forEach((e) => { hit[e.sektor] = (hit[e.sektor] || 0) + 1; });
-    console.log(`Total ${semua.length} saham IDX (sumber: TradingView, tidak resmi)\n`);
+    console.log(`Total ${semua.length} saham IDX (sumber: ${sumber})\n`);
     Object.entries(hit).sort((a, b) => b[1] - a[1]).forEach(([s, n]) => console.log(`${String(n).padStart(4)}  ${s}`));
     return;
   }
   if (perintah === 'daftar') {
-    let semua = await semuaEmiten();
+    const { rows: awal, sumber } = await semuaEmiten(o);
+    let semua = awal;
     if (o.sektor) {
       const sRaw = o.sektor.trim().toLowerCase();
       const sTarget = ALIAS_SEKTOR[sRaw] || sRaw;
@@ -206,7 +286,7 @@ async function main() {
     const n = Number(o.limit || 25);
     console.log(`| No | Kode | Nama | Industri | Kapitalisasi pasar |\n|---:|---|---|---|---:|`);
     semua.slice(0, n).forEach((e, i) => console.log(`| ${i + 1} | ${e.kode} | ${e.nama} | ${e.industri || '-'} | Rp${rupiah(e.kapitalisasi)} |`));
-    console.log(`\n${Math.min(n, semua.length)} dari ${semua.length} emiten ditampilkan (urut kapitalisasi pasar). Sumber: TradingView (tidak resmi).`);
+    console.log(`\n${Math.min(n, semua.length)} dari ${semua.length} emiten ditampilkan (urut kapitalisasi pasar). Sumber: ${sumber}.`);
     if (o.json) tulisJson(o.json, semua);
     return;
   }
@@ -215,14 +295,57 @@ async function main() {
     if (!kode.length) throw new Error('Sebutkan kode emiten, mis. ambil UNVR ICBP');
     if (kode.length > 15) throw new Error('Maksimal 15 emiten per permintaan.');
     const kolom = [...new Set([...KOLOM_PROFIL, ...KOLOM_RIWAYAT, ...KOLOM_TERAKHIR])];
-    const r = await screener({ columns: kolom, symbols: kode.map((k) => 'IDX:' + k), range: [0, kode.length] });
     const emiten = {};
-    r.rows.forEach((x) => { emiten[x.values.name] = { simbol: x.symbol, ...x.values }; });
+    let sumberLabel = 'TradingView Scanner API (sumber TIDAK RESMI)';
+    let diambilTs = new Date().toISOString();
+    let errTv = '';
+
+    if (!o.offline) {
+      try {
+        const r = await screener({ columns: kolom, symbols: kode.map((k) => 'IDX:' + k), range: [0, kode.length] }, 2);
+        r.rows.forEach((x) => { emiten[x.values.name] = { simbol: x.symbol, ...x.values }; });
+      } catch (e) {
+        errTv = e?.message || String(e);
+      }
+    }
+    const apiUrl = (o['api-url'] || process.env.EMITEN_API_URL || '').trim();
+    const apiKey = (o['api-key'] || process.env.EMITEN_API_KEY || '').trim();
+    if (!Object.keys(emiten).length && !o.offline && apiUrl) {
+      try {
+        const sep = apiUrl.includes('?') ? '&' : '?';
+        const hdrs = { Accept: 'application/json' };
+        if (apiKey) hdrs.Authorization = apiKey.toLowerCase().startsWith('bearer ') ? apiKey : `Bearer ${apiKey}`;
+        const res = await fetch(`${apiUrl}${sep}cmd=ambil&kode=${encodeURIComponent(kode.join(','))}`, { headers: hdrs });
+        const raw = await res.json();
+        const src = (raw && (raw.emiten || raw.data)) || {};
+        kode.forEach((k) => { if (src[k]) emiten[k] = src[k]; });
+        if (Object.keys(emiten).length) {
+          sumberLabel = raw.sumber || `API Emiten Kustom (${apiUrl})`;
+          diambilTs = raw.diambil || diambilTs;
+        }
+      } catch (e) {
+        errTv = errTv ? `${errTv}; API kustom: ${e.message}` : e.message;
+      }
+    }
+    if (!Object.keys(emiten).length && !o['tanpa-snapshot']) {
+      const snap = muatSnapshotLokal();
+      kode.forEach((k) => { if (snap.emiten[k]) emiten[k] = snap.emiten[k]; });
+      if (Object.keys(emiten).length || o.offline) {
+        const tgl = (snap.diambil || '').slice(0, 10) || 'tersimpan';
+        sumberLabel = `Snapshot Lokal Emiten IDX (fallback saat TradingView diblokir, tgl ${tgl}; sumber awal TradingView tidak resmi)`;
+        diambilTs = snap.diambil || diambilTs;
+        if (!o.offline && errTv) {
+          console.error(`PERINGATAN: Koneksi TradingView diblokir/tidak terjangkau; beralih otomatis ke Snapshot Lokal Emiten IDX (tgl ${tgl}).`);
+        }
+      }
+    }
+    if (!Object.keys(emiten).length && errTv) throw new Error(errTv);
+
     const hilang = kode.filter((k) => !emiten[k]);
     const hasil = {
-      sumber: 'TradingView Scanner API (sumber TIDAK RESMI)',
+      sumber: sumberLabel,
       catatan: 'Nilai uang dalam Rupiah penuh. *_fy = tahun buku terakhir yang tersedia; *_fy_h = riwayat tahunan, indeks 0 = terbaru.',
-      diambil: new Date().toISOString(),
+      diambil: diambilTs,
       emiten,
       tidak_ditemukan: hilang,
     };
@@ -232,7 +355,7 @@ async function main() {
     console.log('Ringkas dengan: python scripts/ringkas_emiten.py ' + out);
     return;
   }
-  console.log('Perintah: sektor | daftar [--sektor S] [--industri I] [--cari kata] [--limit N] | ambil KODE... [--out f.json]');
+  console.log('Perintah: sektor | daftar [--sektor S] [--industri I] [--cari kata] [--limit N] [--offline] | ambil KODE... [--out f.json] [--offline]');
   process.exitCode = 1;
 }
 

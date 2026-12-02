@@ -8,3 +8,4 @@ package-lock.json
 datamart/*.db
 datamart/*.db-journal
 datamart/*.db-wal
+datamart/emiten_cache.json

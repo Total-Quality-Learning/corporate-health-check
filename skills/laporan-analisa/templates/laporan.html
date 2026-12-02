@@ -889,11 +889,19 @@ function tabSdmEmiten(){
     <div class="sim-grid">
       <div class="card">
         <div style="margin-bottom:10px">
-          <label class="flbl">Muat dari Berkas Hasil Skill data-emiten</label>
+          <label class="flbl">Pilih Cepat Emiten IDX per Sektor (Bekerja 100% Offline walau TradingView Diblokir)</label>
+          <div class="presets" style="margin:4px 0 8px">
+            <button type="button" data-empreset="PBRX,BELL,ERTX,TRIS,INDR">Garmen &amp; Tekstil</button>
+            <button type="button" data-empreset="ICBP,INDF,MYOR,ULTJ,ROTI,CMRY">Makanan &amp; Minuman</button>
+            <button type="button" data-empreset="AMRT,MAPI,ACES,ERAA,AKRA,EPMT">Distribusi &amp; Ritel</button>
+            <button type="button" data-empreset="AUTO,SMSM,DRMA,INDS,ISSP">Komponen &amp; Logam</button>
+            <button type="button" data-empreset="ASSA,BIRD,SMDR,TMAS">Logistik</button>
+            <button type="button" data-empreset="KLBF,SIDO,TSPC,MIKA,HEAL">Farmasi &amp; Kesehatan</button>
+          </div>
           <label class="btn btn-brand" style="display:inline-block">Unggah pembanding.json / emiten.json<input type="file" id="in-em-json" accept=".json" hidden></label>
         </div>
         <div style="margin-bottom:10px;padding-top:8px;border-top:1px solid var(--line)">
-          <label class="flbl">Atau Tarik Langsung dari Portal Web (Kode IDX, pisah spasi/koma)</label>
+          <label class="flbl">Atau Tarik Kode IDX (Live Portal / otomatis fallback Snapshot Lokal)</label>
           <div style="display:flex;gap:6px"><input class="inp" id="em-fetch-kode" placeholder="mis. UNVR ICBP MYOR"><button type="button" class="btn" id="btn-em-fetch">Tarik</button></div>
         </div>
         <div style="padding-top:8px;border-top:1px solid var(--line)">
@@ -1026,19 +1034,34 @@ function bindInteractive(){
     updateEmitenOut();
   };
   const btnEmFetch = $('#btn-em-fetch');
+  const muatDariSnapshot = (kodeList) => {
+    const snap = (EK.emiten_snapshot && EK.emiten_snapshot.items) || [];
+    const map = Object.fromEntries(snap.map(x => [String(x.kode).toUpperCase(), x]));
+    const ketemu = kodeList.map(k => map[k]).filter(Boolean);
+    if (ketemu.length) {
+      SIM.emitenRows = ketemu.map(x => ({kode:x.kode, nama:x.nama||'', gm:x.gm, om:x.om, nm:x.nm, roe:x.roe, cr:x.cr, der:x.der}));
+      const tgl = (EK.emiten_snapshot && EK.emiten_snapshot.diambil || '').slice(0, 10) || 'tersimpan';
+      SIM.emitenMsg = 'Dimuat ' + ketemu.length + ' emiten IDX dari Snapshot Lokal (tgl ' + tgl + ', bekerja offline walau TradingView diblokir; verifikasi ke idx.co.id).';
+      return true;
+    }
+    return false;
+  };
   if (btnEmFetch) btnEmFetch.onclick = async ()=>{
-    const kode = ($('#em-fetch-kode').value||'').trim();
-    if (!kode) return;
-    SIM.emitenMsg = 'Menarik data emiten ' + kode + ' via Portal...'; updateEmitenOut();
+    const rawKode = ($('#em-fetch-kode').value||'').trim();
+    if (!rawKode) return;
+    const kodeList = rawKode.toUpperCase().split(/[\s,;]+/).map(k=>k.replace(/^IDX:/,'')).filter(Boolean);
+    SIM.emitenMsg = 'Menarik data emiten ' + kodeList.join(', ') + '...'; updateEmitenOut();
     try {
-      const resp = await fetch('/api/emiten', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'bandingkan', kode})});
+      const resp = await fetch('/api/emiten', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'bandingkan', kode: kodeList.join(' ')})});
       const data = await resp.json();
       if (!resp.ok || !data.ok) throw new Error(data.error || 'Gagal menarik emiten');
       const list = (data.data && data.data.emiten) || [];
       SIM.emitenRows = list.map(x=>({kode:x.kode, nama:x.nama||'', gm:x.gm, om:x.om, nm:x.nm, roe:x.roe, cr:x.cr, der:x.der}));
-      SIM.emitenMsg = 'Berhasil menarik ' + SIM.emitenRows.length + ' emiten IDX (TradingView, sumber tidak resmi).';
+      SIM.emitenMsg = 'Berhasil memuat ' + SIM.emitenRows.length + ' emiten IDX (' + ((data.data && data.data.sumber) || 'TradingView, tidak resmi') + ').';
     } catch(err){
-      SIM.emitenMsg = 'Penarikan langsung hanya aktif saat dibuka lewat Portal Web ('+err.message+'). Gunakan unggah pembanding.json atau input manual di kiri.';
+      if (!muatDariSnapshot(kodeList)) {
+        SIM.emitenMsg = 'Koneksi Portal/TradingView tidak terjangkau dan kode tidak ada di snapshot lokal. Unggah pembanding.json atau tambah manual di kiri.';
+      }
     }
     updateEmitenOut();
   };
@@ -1075,6 +1098,20 @@ document.addEventListener('click', e=>{
   if (up){ const pct=Number(up.dataset.upreset); SIM.kursScen=Math.round(SIM.kursBase*(1+pct/100)/100)*100; render(); return; }
   const dp = e.target.closest('[data-del-peer]');
   if (dp){ SIM.emitenRows.splice(Number(dp.dataset.delPeer), 1); updateEmitenOut(); return; }
+  const ep = e.target.closest('[data-empreset]');
+  if (ep){
+    const kodeList = ep.dataset.empreset.split(',').map(k=>k.trim().toUpperCase()).filter(Boolean);
+    const snap = (EK.emiten_snapshot && EK.emiten_snapshot.items) || [];
+    const map = Object.fromEntries(snap.map(x => [String(x.kode).toUpperCase(), x]));
+    const ketemu = kodeList.map(k => map[k]).filter(Boolean);
+    if (ketemu.length){
+      SIM.emitenRows = ketemu.map(x => ({kode:x.kode, nama:x.nama||'', gm:x.gm, om:x.om, nm:x.nm, roe:x.roe, cr:x.cr, der:x.der}));
+      const tgl = (EK.emiten_snapshot && EK.emiten_snapshot.diambil || '').slice(0, 10) || 'tersimpan';
+      SIM.emitenMsg = 'Dimuat ' + ketemu.length + ' emiten IDX dari Snapshot Lokal (tgl ' + tgl + ', bekerja offline walau TradingView diblokir; verifikasi ke idx.co.id).';
+      updateEmitenOut();
+    }
+    return;
+  }
   const t=e.target.closest('[data-tab]'); if(t){ S.tab=t.dataset.tab; render(); window.scrollTo({top:0}); return; }
   const p=e.target.closest('[data-p]'); if(p){ S.p=p.dataset.p; if(S.p==='ytd'&&S.c==='prev') S.c='yoy'; render(); return; }
   const c=e.target.closest('[data-c]'); if(c&&!c.disabled){ S.c=c.dataset.c; render(); return; }

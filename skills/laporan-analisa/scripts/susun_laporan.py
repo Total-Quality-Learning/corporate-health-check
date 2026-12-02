@@ -76,6 +76,40 @@ def _baca_json_opsional(p: Path | None) -> dict | None:
     return json.loads(p.read_text(encoding="utf-8-sig"))
 
 
+def _muat_snapshot_emiten_ringkas() -> dict:
+    """Muat katalog ringkas 172 emiten IDX dari snapshot lokal agar perbandingan Tbk tetap jalan walau TradingView diblokir."""
+    repo_skills = HERE.parents[1]
+    cands = [
+        repo_skills / "data-emiten" / "references" / "snapshot-emiten-idx.json",
+        HERE.parent / "references" / "snapshot-emiten-idx.json",
+    ]
+    for p in cands:
+        if not p.is_file():
+            continue
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8-sig"))
+            items = []
+            for kode, v in (raw.get("emiten") or {}).items():
+                if not isinstance(v, dict):
+                    continue
+                items.append({
+                    "kode": v.get("name") or kode,
+                    "nama": v.get("description") or kode,
+                    "sektor": v.get("sector") or "-",
+                    "industri": v.get("industry") or "-",
+                    "gm": round(float(v["gross_margin_fy"]), 1) if v.get("gross_margin_fy") is not None else None,
+                    "om": round(float(v["operating_margin_fy"]), 1) if v.get("operating_margin_fy") is not None else None,
+                    "nm": round(float(v["net_margin_fy"]), 1) if v.get("net_margin_fy") is not None else None,
+                    "roe": round(float(v["return_on_equity_fy"]), 1) if v.get("return_on_equity_fy") is not None else None,
+                    "cr": round(float(v["current_ratio_fy"]), 2) if v.get("current_ratio_fy") is not None else None,
+                    "der": round(float(v["debt_to_equity_fy"]), 2) if v.get("debt_to_equity_fy") is not None else None,
+                })
+            return {"diambil": raw.get("diambil", ""), "jumlah": len(items), "items": items}
+        except Exception:
+            pass
+    return {"diambil": "", "jumlah": 0, "items": []}
+
+
 def ringkas(vm: dict) -> str:
     m = vm["meta"]
     L = [f"Laporan: {m['perusahaan']} | {vm['periode']['month']['label']} | data: {m['tingkat_data']}",
@@ -152,6 +186,7 @@ def main(argv=None) -> int:
         "benchmark_gaji": _baca_json_opsional(a.benchmark_gaji),
         "ekonomi": _baca_json_opsional(a.ekonomi),
         "datamart_gaji": _muat_datamart_gaji_ringkas(),
+        "emiten_snapshot": _muat_snapshot_emiten_ringkas(),
     }
     data = json.dumps(vm, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/null", data)

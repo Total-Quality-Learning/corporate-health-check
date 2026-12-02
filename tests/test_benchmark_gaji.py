@@ -515,6 +515,9 @@ class BenchmarkGajiTest(unittest.TestCase):
         self.assertIsNotNone(vm["eksternal"]["emiten"])
         self.assertIsNotNone(vm["eksternal"]["benchmark_gaji"])
 
+        self.assertIn("emiten_snapshot", vm["eksternal"])
+        self.assertGreaterEqual(vm["eksternal"]["emiten_snapshot"]["jumlah"], 100)
+
         # Verifikasi analisa biaya per pos domain & 15 skenario bisnis lintas domain
         dom_ytd = vm["domain_biaya"]["ytd"]
         self.assertEqual(len(dom_ytd["struktur"]), 6)
@@ -538,8 +541,42 @@ class BenchmarkGajiTest(unittest.TestCase):
             "Matriks Sensitivitas 2D",
             "Perbandingan Emiten Sejenis",
             "Cek Datamart / API Fallback",
+            "Bekerja 100% Offline walau TradingView Diblokir",
         ):
             self.assertIn(wajib, html)
+
+    def test_emiten_fallback_snapshot_saat_tradingview_diblokir(self):
+        ae_script = SK / "data-emiten" / "scripts" / "ambil_emiten.py"
+        ringkas_script = SK / "data-emiten" / "scripts" / "ringkas_emiten.py"
+        out_em = self.tmp / "emiten-offline.json"
+
+        # 1. Mode --offline Python: daftar & ambil tetap berjalan dari Snapshot Lokal
+        r_daf = run(ae_script, "daftar", "--cari", "makanan", "--limit", "5", "--offline")
+        self.assertEqual(r_daf.returncode, 0, r_daf.stderr)
+        self.assertIn("ICBP", r_daf.stdout)
+
+        r_amb = run(ae_script, "ambil", "ICBP", "MYOR", "UNVR", "--offline", "--out", out_em)
+        self.assertEqual(r_amb.returncode, 0, r_amb.stderr)
+        em_data = json.loads(out_em.read_text(encoding="utf-8"))
+        self.assertEqual(len(em_data["emiten"]), 3)
+        self.assertIn("Snapshot Lokal Emiten IDX", em_data["sumber"])
+
+        # 2. Ringkas emiten hasil snapshot dengan rasio perusahaan
+        r_ring = run(ringkas_script, out_em, "--rasio", self.rasio_json)
+        self.assertEqual(r_ring.returncode, 0, r_ring.stderr)
+        self.assertIn("ICBP", r_ring.stdout)
+        self.assertIn("Median", r_ring.stdout)
+
+        # 3. Simulasi TradingView diblokir secara otomatis -> jatuh ke snapshot tanpa crash
+        sys.path.insert(0, str(ae_script.parent))
+        import ambil_emiten as ae_mod  # noqa: E402
+        out_blk = self.tmp / "emiten-blocked.json"
+        with mock.patch.object(ae_mod, "screener", side_effect=RuntimeError("HTTP 403 Blocked")):
+            rc = ae_mod.main(["ambil", "ICBP", "INDF", "--out", str(out_blk)])
+        self.assertEqual(rc, 0)
+        blk_data = json.loads(out_blk.read_text(encoding="utf-8"))
+        self.assertEqual(set(blk_data["emiten"].keys()), {"ICBP", "INDF"})
+        self.assertIn("Snapshot Lokal Emiten IDX", blk_data["sumber"])
 
 
 if __name__ == "__main__":

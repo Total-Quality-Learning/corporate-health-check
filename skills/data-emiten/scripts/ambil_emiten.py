@@ -15,15 +15,106 @@ laporan keuangan resmi. Verifikasi angka penting ke idx.co.id / situs emiten seb
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 SCANNER_URL = "https://scanner.tradingview.com/indonesia/scan"
+SCRIPT_DIR = Path(__file__).resolve().parent
+SKILL_DIR = SCRIPT_DIR.parent
+SNAPSHOT_PATH = SKILL_DIR / "references" / "snapshot-emiten-idx.json"
+
+
+def _cache_path() -> Path:
+    env_p = os.environ.get("CHC_EMITEN_CACHE", "").strip()
+    if env_p:
+        return Path(env_p)
+    repo_root = SKILL_DIR.parent.parent if SKILL_DIR.parent.name == "skills" else SKILL_DIR
+    return repo_root / "datamart" / "emiten_cache.json"
+
+
+def muat_snapshot_lokal() -> dict[str, Any]:
+    """Muat gabungan snapshot bawaan (references/snapshot-emiten-idx.json) dan cache datamart lokal."""
+    emiten: dict[str, Any] = {}
+    diambil = ""
+    if SNAPSHOT_PATH.is_file():
+        try:
+            snap = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8-sig"))
+            emiten.update(snap.get("emiten") or {})
+            diambil = str(snap.get("diambil") or "")
+        except Exception:
+            pass
+    cp = _cache_path()
+    if cp.is_file():
+        try:
+            cache = json.loads(cp.read_text(encoding="utf-8-sig"))
+            emiten.update(cache.get("emiten") or {})
+            if cache.get("diambil"):
+                diambil = str(cache["diambil"])
+        except Exception:
+            pass
+    return {"diambil": diambil, "emiten": emiten}
+
+
+def _simpan_ke_cache(emiten_baru: dict[str, Any]) -> None:
+    if not emiten_baru:
+        return
+    try:
+        cp = _cache_path()
+        lama: dict[str, Any] = {}
+        if cp.is_file():
+            lama = (json.loads(cp.read_text(encoding="utf-8-sig")).get("emiten") or {})
+        lama.update(emiten_baru)
+        cp.parent.mkdir(parents=True, exist_ok=True)
+        cp.write_text(
+            json.dumps(
+                {
+                    "diambil": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    "jumlah_emiten": len(lama),
+                    "emiten": lama,
+                },
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+
+def _coba_api_kustom(api_url: str, api_key: str | None, params: dict[str, str], timeout: float = 10.0) -> Any | None:
+    if not api_url:
+        return None
+    hdrs = {"Accept": "application/json", "User-Agent": "corporate-health-check/1.0"}
+    if api_key:
+        hdrs["Authorization"] = f"Bearer {api_key}" if not api_key.lower().startswith("bearer ") else api_key
+    sep = "&" if "?" in api_url else "?"
+    full_url = f"{api_url}{sep}{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(full_url, headers=hdrs, method="GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _dari_snapshot_daftar(snap: dict[str, Any]) -> list[dict[str, Any]]:
+    rows = []
+    for kode, v in (snap.get("emiten") or {}).items():
+        if not isinstance(v, dict):
+            continue
+        rows.append({
+            "kode": v.get("name") or kode,
+            "nama": v.get("description") or kode,
+            "sektor": v.get("sector") or "-",
+            "industri": v.get("industry") or "-",
+            "kapitalisasi": v.get("market_cap_basic"),
+        })
+    rows.sort(key=lambda x: float(x["kapitalisasi"] or 0), reverse=True)
+    return rows
 HEADERS = {
     "Content-Type": "application/json",
     "Accept": "application/json, text/plain, */*",
@@ -183,18 +274,61 @@ def _parse_args(argv: list[str]) -> tuple[str, dict[str, Any]]:
         return "help", {"_": []}
     cmd = argv[0]
     opsi: dict[str, Any] = {"_": []}
+    flag_bool = {"offline", "tanpa-snapshot"}
     i = 1
     while i < len(argv):
         tok = argv[i]
         if tok.startswith("--"):
             key = tok[2:]
-            val = argv[i + 1] if i + 1 < len(argv) else ""
-            opsi[key] = val
-            i += 2
+            if key in flag_bool:
+                opsi[key] = True
+                i += 1
+            else:
+                val = argv[i + 1] if i + 1 < len(argv) else ""
+                opsi[key] = val
+                i += 2
         else:
             opsi["_"].append(tok)
             i += 1
     return cmd, opsi
+
+
+def _ambil_daftar_resilien(o: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+    offline = bool(o.get("offline"))
+    tanpa_snap = bool(o.get("tanpa-snapshot"))
+    api_url = str(o.get("api-url") or os.environ.get("EMITEN_API_URL", "")).strip()
+    api_key = str(o.get("api-key") or os.environ.get("EMITEN_API_KEY", "")).strip() or None
+    err_tv = ""
+
+    if not offline:
+        try:
+            return semua_emiten(), "TradingView (tidak resmi)"
+        except Exception as exc:  # noqa: BLE001
+            err_tv = str(exc)
+
+    if not offline and api_url:
+        try:
+            raw = _coba_api_kustom(api_url, api_key, {"cmd": "daftar"})
+            if isinstance(raw, dict) and isinstance(raw.get("emiten"), dict):
+                return _dari_snapshot_daftar(raw), f"API Emiten Kustom ({api_url})"
+            if isinstance(raw, list) and raw:
+                return raw, f"API Emiten Kustom ({api_url})"
+        except Exception as exc:  # noqa: BLE001
+            err_tv = f"{err_tv}; API kustom: {exc}" if err_tv else str(exc)
+
+    if not tanpa_snap:
+        snap = muat_snapshot_lokal()
+        rows = _dari_snapshot_daftar(snap)
+        if rows:
+            tgl = (snap.get("diambil") or "")[:10] or "tersimpan"
+            if not offline:
+                print(
+                    f"PERINGATAN: Koneksi TradingView diblokir/tidak terjangkau; beralih otomatis ke Snapshot Lokal Emiten IDX ({len(rows)} emiten, tgl {tgl}).",
+                    file=sys.stderr,
+                )
+            return rows, f"Snapshot Lokal Emiten IDX ({len(rows)} emiten, tgl {tgl}; fallback saat TradingView diblokir)"
+
+    raise RuntimeError(err_tv or "Gagal menghubungi TradingView dan snapshot lokal tidak tersedia.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -203,22 +337,22 @@ def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     perintah, o = _parse_args(args)
     if perintah == "help":
-        print("Pemakaian: ambil_emiten.py sektor | daftar [--sektor S] [--industri I] [--cari kata] [--limit N] [--json f.json] | ambil KODE... [--out f.json]")
+        print("Pemakaian: ambil_emiten.py sektor | daftar [--sektor S] [--industri I] [--cari kata] [--limit N] [--json f.json] | ambil KODE... [--out f.json] [--offline] [--api-url URL]")
         return 0
     try:
         if perintah == "sektor":
-            semua = semua_emiten()
+            semua, sumber_txt = _ambil_daftar_resilien(o)
             hit: dict[str, int] = {}
             for e in semua:
                 s = e.get("sektor") or "-"
                 hit[s] = hit.get(s, 0) + 1
-            print(f"Total {len(semua)} saham IDX (sumber: TradingView, tidak resmi)\n")
+            print(f"Total {len(semua)} saham IDX (sumber: {sumber_txt})\n")
             for s, n in sorted(hit.items(), key=lambda kv: kv[1], reverse=True):
                 print(f"{n:4d}  {s}")
             return 0
 
         if perintah == "daftar":
-            semua = semua_emiten()
+            semua, sumber_txt = _ambil_daftar_resilien(o)
             if o.get("sektor"):
                 s_raw = str(o["sektor"]).strip().lower()
                 s_target = ALIAS_SEKTOR.get(s_raw, s_raw)
@@ -242,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
             print("| No | Kode | Nama | Industri | Kapitalisasi pasar |\n|---:|---|---|---|---:|")
             for i, e in enumerate(semua[:n], 1):
                 print(f"| {i} | {e['kode']} | {e['nama']} | {e.get('industri') or '-'} | Rp{_rupiah(e.get('kapitalisasi'))} |")
-            print(f"\n{min(n, len(semua))} dari {len(semua)} emiten ditampilkan (urut kapitalisasi pasar). Sumber: TradingView (tidak resmi).")
+            print(f"\n{min(n, len(semua))} dari {len(semua)} emiten ditampilkan (urut kapitalisasi pasar). Sumber: {sumber_txt}.")
             if o.get("json"):
                 _tulis_json(o["json"], semua)
             return 0
@@ -253,18 +387,69 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("Sebutkan kode emiten, mis. ambil UNVR ICBP")
             if len(kode) > 15:
                 raise ValueError("Maksimal 15 emiten per permintaan.")
-            kolom = list(dict.fromkeys([*KOLOM_PROFIL, *KOLOM_RIWAYAT, *KOLOM_TERAKHIR]))
-            r = screener({"columns": kolom, "symbols": [f"IDX:{k}" for k in kode], "range": [0, len(kode)]})
+
+            offline = bool(o.get("offline"))
+            tanpa_snap = bool(o.get("tanpa-snapshot"))
+            api_url = str(o.get("api-url") or os.environ.get("EMITEN_API_URL", "")).strip()
+            api_key = str(o.get("api-key") or os.environ.get("EMITEN_API_KEY", "")).strip() or None
+
             emiten: dict[str, Any] = {}
-            for x in r["rows"]:
-                nm = x["values"].get("name")
-                if nm:
-                    emiten[nm] = {"simbol": x["symbol"], **x["values"]}
+            sumber_label = "TradingView Scanner API via Python (sumber TIDAK RESMI)"
+            diambil_ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            err_tv = ""
+
+            if not offline:
+                try:
+                    kolom = list(dict.fromkeys([*KOLOM_PROFIL, *KOLOM_RIWAYAT, *KOLOM_TERAKHIR]))
+                    r = screener({"columns": kolom, "symbols": [f"IDX:{k}" for k in kode], "range": [0, len(kode)]}, coba=2, timeout=10.0)
+                    for x in r["rows"]:
+                        nm = x["values"].get("name")
+                        if nm:
+                            emiten[nm] = {"simbol": x["symbol"], **x["values"]}
+                    _simpan_ke_cache(emiten)
+                except Exception as exc:  # noqa: BLE001
+                    err_tv = str(exc)
+
+            if not emiten and not offline and api_url:
+                try:
+                    raw = _coba_api_kustom(api_url, api_key, {"cmd": "ambil", "kode": ",".join(kode)})
+                    if isinstance(raw, dict):
+                        src_em = raw.get("emiten") or raw.get("data") or {}
+                        if isinstance(src_em, dict):
+                            for k in kode:
+                                if k in src_em and isinstance(src_em[k], dict):
+                                    emiten[k] = src_em[k]
+                        if emiten:
+                            sumber_label = str(raw.get("sumber") or f"API Emiten Kustom ({api_url})")
+                            diambil_ts = str(raw.get("diambil") or diambil_ts)
+                            _simpan_ke_cache(emiten)
+                except Exception as exc:  # noqa: BLE001
+                    err_tv = f"{err_tv}; API kustom: {exc}" if err_tv else str(exc)
+
+            if not emiten and not tanpa_snap:
+                snap = muat_snapshot_lokal()
+                snap_map = snap.get("emiten") or {}
+                for k in kode:
+                    if k in snap_map:
+                        emiten[k] = snap_map[k]
+                if emiten or offline:
+                    tgl = (snap.get("diambil") or "")[:10] or "tersimpan"
+                    sumber_label = f"Snapshot Lokal Emiten IDX (fallback saat TradingView diblokir, tgl {tgl}; sumber awal TradingView tidak resmi)"
+                    diambil_ts = snap.get("diambil") or diambil_ts
+                    if not offline and err_tv:
+                        print(
+                            f"PERINGATAN: Koneksi TradingView diblokir/tidak terjangkau; beralih otomatis ke Snapshot Lokal Emiten IDX (tgl {tgl}).",
+                            file=sys.stderr,
+                        )
+
+            if not emiten and err_tv:
+                raise RuntimeError(err_tv)
+
             hilang = [k for k in kode if k not in emiten]
             hasil = {
-                "sumber": "TradingView Scanner API via Python (sumber TIDAK RESMI)",
+                "sumber": sumber_label,
                 "catatan": "Nilai uang dalam Rupiah penuh. *_fy = tahun buku terakhir yang tersedia; *_fy_h = riwayat tahunan, indeks 0 = terbaru.",
-                "diambil": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                "diambil": diambil_ts,
                 "emiten": emiten,
                 "tidak_ditemukan": hilang,
             }

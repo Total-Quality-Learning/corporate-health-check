@@ -18,7 +18,10 @@ DIST = ROOT / "dist"
 # Skrip/referensi bersama yang ikut disalin ke zip skill lain (skill harus mandiri setelah diunggah).
 BAWA = {
     "uji-ketahanan-kas": ("laporan-analisa/scripts/analisa.py", "laporan-analisa/scripts/baca_paket.py"),
-    "laporan-analisa": ("benchmark-gaji-industri/references/seed-datamart-gaji.json",),
+    "laporan-analisa": (
+        "benchmark-gaji-industri/references/seed-datamart-gaji.json",
+        "data-emiten/references/snapshot-emiten-idx.json",
+    ),
 }
 ABAIKAN = {"__pycache__", ".DS_Store", "node_modules", "package-lock.json"}
 
