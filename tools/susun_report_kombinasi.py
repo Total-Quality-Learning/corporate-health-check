@@ -423,6 +423,21 @@ def susun_markdown(bahan: dict[str, Any], ringkas: dict[str, Any], judul: str, c
             f"- Target Skenario **{mod.get('nama', 'Moderat')}**: Pendapatan **{fmt_uang((mod.get('pendapatan') or 0) * r_scale, r_sam)}** (+{mod.get('tumbuh_pendapatan_pct', '-')}%), Laba Bersih **{fmt_uang((mod.get('laba_bersih') or 0) * r_scale, r_sam)}**.",
         ]
 
+    if bahan.get("benchmark_gaji"):
+        bg = bahan["benchmark_gaji"]
+        an = bg.get("analisis") or {}
+        pc = bg.get("pencarian_datamart_api") or {}
+        bn = pc.get("benchmark") or {}
+        akt = an.get("aktual") or {}
+        L += [
+            "",
+            f"## 12. Benchmark Biaya Gaji Industri ({an.get('status_keseluruhan', '-')})",
+            "",
+            f"- Acuan industri: **{bn.get('nama_industri', pc.get('query', {}).get('industri', '-'))}** ({pc.get('sumber_pencarian', 'datamart')}).",
+            f"- Porsi biaya gaji / pendapatan: **{_idn(akt.get('porsi_gaji_pendapatan_pct'), 1) + '%' if akt.get('porsi_gaji_pendapatan_pct') is not None else 'PERLU DATA'}** vs median industri **{_idn(bn.get('porsi_gaji_pendapatan_median'), 1) + '%' if bn.get('porsi_gaji_pendapatan_median') is not None else 'PERLU DATA'}**.",
+            f"- Gaji / karyawan / bulan: **{fmt_uang(akt.get('gaji_per_karyawan_bulan_juta'), sam)}** vs median wilayah **{fmt_uang(bn.get('gaji_per_karyawan_bulan_median_jt_adj'), sam)}**.",
+        ]
+
     L += ["", "---", "", "Disusun dengan TQ Board Insight | totalquality.co.id"]
     return "\n".join(L)
 
@@ -664,11 +679,39 @@ def susun_html(bahan: dict[str, Any], ringkas: dict[str, Any], judul: str, catat
             f'<tbody>{r_rk}</tbody></table></section>'
         )
 
+    # 12. Benchmark Biaya Gaji Industri (Datamart + Fallback API)
+    if bahan.get("benchmark_gaji"):
+        bg = bahan["benchmark_gaji"]
+        an = bg.get("analisis") or {}
+        pc = bg.get("pencarian_datamart_api") or {}
+        bn = pc.get("benchmark") or {}
+        dampak = an.get("dampak_rupiah") or {}
+        r_bg = "".join(
+            f'<tr><td>{_esc(ind["label"])}</td>'
+            f'<td class="num">{_esc((_idn(ind["aktual"], 1) + "%") if ind["satuan"] == "%" and ind["aktual"] is not None else (fmt_uang(ind["aktual"], sam) if ind["aktual"] is not None else "PERLU DATA"))}</td>'
+            f'<td class="num">{_esc((_idn(ind["median"], 1) + "%") if ind["satuan"] == "%" and ind["median"] is not None else (fmt_uang(ind["median"], sam) if ind["median"] is not None else "PERLU DATA"))}</td>'
+            f'<td>{_status_badge(ind.get("status", "Perlu data"))}</td>'
+            f'<td>{_esc(ind.get("keterangan_operasional", ""))}</td></tr>'
+            for ind in (an.get("indikator") or [])
+        )
+        sel_thn = dampak.get("selisih_vs_median_tahunan_juta")
+        ringk_gap = (
+            f' | Selisih vs median industri: <strong>{"+" if sel_thn > 0 else ""}{_esc(fmt_uang(sel_thn, sam))}/tahun</strong>'
+            if sel_thn is not None else ""
+        )
+        sec_html.append(
+            f'<section class="panel"><h2>12. Benchmark Biaya Gaji Industri ({_esc(an.get("status_keseluruhan", "Perlu data"))})</h2>'
+            f'<p>Acuan: <strong>{_esc(bn.get("nama_industri", pc.get("query", {}).get("industri", "-")))}</strong> '
+            f'({_esc(bn.get("nama_wilayah_diterapkan", "Nasional"))}) | Sumber: <code>{_esc(pc.get("sumber_pencarian", "datamart"))}</code>{ringk_gap}.</p>'
+            '<table><thead><tr><th>Indikator</th><th class="num">Aktual</th><th class="num">Median Industri</th><th>Status</th><th>Keterangan Operasional</th></tr></thead>'
+            f'<tbody>{r_bg or "<tr><td colspan=5>PERLU DATA - benchmark industri belum tersedia di datamart/API.</td></tr>"}</tbody></table></section>'
+        )
+
     kelengkapan_pills = "".join(
         f'<span class="pill {"on" if bahan.get(k) else "off"}">{_esc(lbl)}: {"Tersedia" if bahan.get(k) else "Tidak disertakan"}</span>'
         for k, lbl in (
             ("keuangan", "Laporan Keuangan"), ("gejala", "Red Flag"), ("emiten", "Benchmark Tbk"),
-            ("ekonomi", "Ekonomi Daerah"), ("sdm", "SDM & Budgeting"), ("uji_kas", "Uji Ketahanan Kas"),
+            ("ekonomi", "Ekonomi Daerah"), ("sdm", "SDM & Budgeting"), ("benchmark_gaji", "Benchmark Gaji"), ("uji_kas", "Uji Ketahanan Kas"),
             ("modal_kerja", "Bedah Modal Kerja"), ("profitabilitas", "Profitabilitas"),
             ("risiko_pajak", "Risiko Pajak"), ("rkap", "RKAP"), ("kesiapan", "Kesiapan Data"),
         )
@@ -752,6 +795,7 @@ def main(argv=None) -> int:
     ap.add_argument("--emiten", type=Path, help="pembanding.json (ringkas_emiten.py --out-json)")
     ap.add_argument("--ekonomi", type=Path, help="risiko-ekonomi.json (analisa_risiko_ekonomi.py --out-json)")
     ap.add_argument("--sdm", type=Path, help="sdm-budget.json (analisa_sdm_budget.py --out-json)")
+    ap.add_argument("--benchmark-gaji", type=Path, help="benchmark-gaji.json (analisa_gaji_industri.py --out-json)")
     ap.add_argument("--uji-kas", type=Path, help="uji-kas.json (uji_ketahanan_kas.py --out-json)")
     ap.add_argument("--modal-kerja", type=Path, help="modal-kerja.json (bedah_modal_kerja.py --out-json)")
     ap.add_argument("--profitabilitas", type=Path, help="profitabilitas.json (analisa_profitabilitas.py --out-json)")
@@ -778,6 +822,7 @@ def main(argv=None) -> int:
             "emiten": _muat_json(a.emiten),
             "ekonomi": _muat_json(a.ekonomi),
             "sdm": _muat_json(a.sdm),
+            "benchmark_gaji": _muat_json(a.benchmark_gaji),
             "uji_kas": _muat_json(a.uji_kas),
             "modal_kerja": _muat_json(a.modal_kerja),
             "profitabilitas": _muat_json(a.profitabilitas),

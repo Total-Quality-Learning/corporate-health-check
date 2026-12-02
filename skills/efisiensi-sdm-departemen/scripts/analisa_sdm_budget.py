@@ -588,6 +588,13 @@ def main(argv=None) -> int:
     ap.add_argument("--karyawan-lalu", type=int, help="Total jumlah karyawan periode lalu (opsional)")
     ap.add_argument("--departemen", help="Ringkas CLI, mis. 'Produksi:70,Penjualan:20,Gudang:15,Keuangan & Umum:15'")
     ap.add_argument("--satuan-sdm", default="juta", help="Satuan angka biaya SDM/anggaran di input (default: juta)")
+    ap.add_argument("--industri", help="Opsional: nama/kode industri sejenis untuk benchmark biaya gaji (Datamart + API fallback)")
+    ap.add_argument("--wilayah", default="nasional", help="Opsional: wilayah operasional untuk penyesuaian indeks upah benchmark gaji")
+    ap.add_argument("--skala", default="menengah", choices=["kecil", "menengah", "besar", "semua"], help="Skala usaha benchmark gaji")
+    ap.add_argument("--db", type=Path, help="Opsional: lokasi file SQLite datamart gaji")
+    ap.add_argument("--api-url", help="Opsional: URL REST API fallback jika industri tidak cocok di datamart")
+    ap.add_argument("--api-key", help="Opsional: API key untuk REST API fallback")
+    ap.add_argument("--offline", action="store_true", help="Nonaktifkan panggilan API eksternal saat benchmark gaji")
     ap.add_argument("--gaya", choices=["ringkas", "detail", "checklist"])
     ap.add_argument("--preferensi", type=Path)
     ap.add_argument("--out-md", type=Path)
@@ -609,19 +616,51 @@ def main(argv=None) -> int:
     rek = susun_rekomendasi_departemen(fin, sdm)
     md = render_md(fin, sdm, prod, rek, gaya)
 
+    bench_payload: dict[str, Any] | None = None
+    if a.industri:
+        bench_dir = Path(__file__).resolve().parents[2] / "benchmark-gaji-industri" / "scripts"
+        if bench_dir.is_dir():
+            if str(bench_dir) not in sys.path:
+                sys.path.insert(0, str(bench_dir))
+            import analisa_gaji_industri as _bgi  # noqa: E402
+            bench_payload, bench_md = _bgi.jalankan_analisis(
+                industri=a.industri,
+                wilayah=a.wilayah,
+                skala_usaha=a.skala,
+                rasio_path=a.rasio,
+                input_sdm_path=a.input,
+                karyawan=int(round(sdm["total_kini"])),
+                biaya_gaji_tahunan=prod.get("total_biaya_sdm_juta"),
+                satuan_gaji="juta",
+                db_path=a.db,
+                api_url=a.api_url,
+                api_key=a.api_key,
+                offline=a.offline,
+                gaya=gaya,
+            )
+            # Sisipkan ringkasan benchmark gaji industri sebelum footer
+            bagian_bench = bench_md.split("\n", 2)[-1].rsplit("Disusun dengan TQ Board Insight", 1)[0].strip()
+            md = md.replace(
+                "_Alat bantu perencanaan manajemen;",
+                f"## 3. Benchmark Biaya Gaji Industri Sejenis\n\n{bagian_bench}\n\n_Alat bantu perencanaan manajemen;",
+            )
+
     if a.out_md:
         a.out_md.parent.mkdir(parents=True, exist_ok=True)
         a.out_md.write_text(md, encoding="utf-8")
     if a.out_json:
         a.out_json.parent.mkdir(parents=True, exist_ok=True)
-        a.out_json.write_text(json.dumps({
+        out_obj: dict[str, Any] = {
             "perusahaan": fin["perusahaan"],
             "periode": fin["periode"],
             "keuangan": fin,
             "sdm": sdm,
             "produktivitas": prod,
             "rekomendasi_departemen": rek,
-        }, indent=2, ensure_ascii=False), encoding="utf-8")
+        }
+        if bench_payload is not None:
+            out_obj["benchmark_gaji_industri"] = bench_payload
+        a.out_json.write_text(json.dumps(out_obj, indent=2, ensure_ascii=False), encoding="utf-8")
 
     if not a.diam:
         print(md)

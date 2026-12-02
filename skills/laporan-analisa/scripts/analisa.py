@@ -1263,8 +1263,263 @@ class Analisa:
             "bulanan": self.bulanan_tahun_ini(), "pos": pos, "selisih": sel, "ops": ops,
             "uji": self.uji_ketahanan(), "kas13": self.kas13(), "risiko": risiko, "rencana": rencana,
             "lampiran": lamp, "gerbang": self.gates, "kelengkapan": kelengkapan,
+            "simulasi_basis": self.simulasi_basis(),
+            "domain_biaya": self.analisa_domain(),
             "narasi": {"surat": self.narasi.get("surat_direksi") or "", "catatan": self.narasi.get("catatan_analis") or ""},
         }
+
+    def simulasi_basis(self) -> dict:
+        """Basis angka numerik tervalidasi (dalam juta atau unit samaran) untuk tab interaktif Domain, Harga, USD, SDM, & Emiten."""
+        skala = 1.0 if (self.f.samaran or self.f.juta) else (0.001 if self.f.ribu else 1e-6)
+        out_p = {}
+        for pid, P in self.periode.items():
+            x = self.hasil[pid]["cur"]
+            y = self.hasil[pid]["comps"].get("yoy")
+            months = P["months"]
+            n_bln = max(1, len(months))
+            bs = x.get("bs") or {}
+            k = x.get("kpi") or {}
+            ebt = x.get("ebt") or 0.0
+            pajak = x.get("beban_pajak") or 0.0
+            etr = (pajak / ebt) if (ebt > 0 and pajak >= 0) else 0.22
+            etr = max(0.0, min(0.35, etr))
+
+            def _j(v):
+                return round(float(v) * skala, 3) if v is not None else 0.0
+
+            def _r(v):
+                return round(float(v), 2) if v is not None else None
+
+            out_p[pid] = {
+                "bulan_jumlah": n_bln,
+                "faktor_tahunan": round(12.0 / n_bln, 4),
+                "penjualan_bruto": _j(x.get("penjualan_bruto")),
+                "potongan_dan_retur": _j(abs(x.get("potongan_dan_retur") or 0.0)),
+                "pendapatan": _j(x.get("pendapatan")),
+                "pendapatan_yoy": _j(y.get("pendapatan")) if y else None,
+                "hpp": _j(x.get("hpp")),
+                "hpp_bahan": _j(x.get("hpp_bahan")),
+                "hpp_upah": _j(x.get("hpp_upah")),
+                "hpp_overhead": _j(x.get("hpp_overhead")),
+                "hpp_penyusutan": _j(x.get("hpp_penyusutan")),
+                "laba_kotor": _j(x.get("laba_kotor")),
+                "beban_penjualan": _j(x.get("beban_penjualan")),
+                "beban_umum_adm": _j(x.get("beban_umum_adm")),
+                "beban_penyusutan_usaha": _j(x.get("beban_penyusutan_usaha")),
+                "beban_usaha": _j(x.get("beban_usaha")),
+                "ebit": _j(x.get("ebit")),
+                "ebitda": _j(x.get("ebitda")),
+                "beban_bunga": _j(x.get("beban_bunga")),
+                "pendapatan_beban_lain": _j(x.get("pendapatan_beban_lain")),
+                "ebt": _j(ebt),
+                "beban_pajak": _j(pajak),
+                "laba_bersih": _j(x.get("laba_bersih")),
+                "laba_bersih_yoy": _j(y.get("laba_bersih")) if y else None,
+                "arus_kas_operasi": _j(x.get("arus_kas_operasi")),
+                "kas": _j(bs.get("kas")),
+                "piutang": _j(bs.get("piutang")),
+                "persediaan": _j(bs.get("persediaan")),
+                "utang_usaha": _j(bs.get("utang_usaha")),
+                "utang_bank": _j(bs.get("utang_bank")),
+                "total_liabilitas": _j(bs.get("total_liabilitas")),
+                "ekuitas": _j(bs.get("ekuitas")),
+                "total_aset": _j(bs.get("total_aset")),
+                "tarif_pajak": round(etr, 4),
+                "rasio": {
+                    "gm": _r(k.get("gross_margin")),
+                    "om": _r((x.get("ebit") / x.get("pendapatan") * 100.0) if x.get("pendapatan") else None),
+                    "nm": _r(k.get("net_margin")),
+                    "roe": _r(k.get("roe_ltm")),
+                    "roa": _r(k.get("roa_ltm")),
+                    "cr": _r(k.get("current_ratio")),
+                    "der": _r(k.get("der")),
+                    "dso": _r(k.get("dso")),
+                    "dio": _r(k.get("dio")),
+                    "dpo": _r(k.get("dpo")),
+                },
+            }
+        return {
+            "samaran": self.f.samaran,
+            "rp": self.f.rp,
+            "kurs_usd_default": 16000,
+            "periode": out_p,
+        }
+
+    def analisa_domain(self) -> dict:
+        """Analisa struktur biaya per pos domain & matriks skenario what-if deterministik di setiap domain."""
+        f = self.f
+        out = {}
+        for pid in self.periode:
+            x = self.hasil[pid]["cur"]
+            y = self.hasil[pid]["comps"].get("yoy")
+            rev = x.get("pendapatan") or 0.0
+            rev_y = (y.get("pendapatan") or 0.0) if y else 0.0
+            ebt0 = x.get("ebt") or 0.0
+            pajak0 = x.get("beban_pajak") or 0.0
+            etr = max(0.0, min(0.35, (pajak0 / ebt0) if (ebt0 > 0 and pajak0 >= 0) else 0.22))
+            ni0 = x.get("laba_bersih") or 0.0
+            lain0 = x.get("pendapatan_beban_lain") or 0.0
+
+            bahan0 = x.get("hpp_bahan") or 0.0
+            upah0 = x.get("hpp_upah") or 0.0
+            ovh0 = x.get("hpp_overhead") or 0.0
+            dep_hpp0 = x.get("hpp_penyusutan") or 0.0
+            jual0 = x.get("beban_penjualan") or 0.0
+            umum0 = x.get("beban_umum_adm") or 0.0
+            dep_op0 = x.get("beban_penyusutan_usaha") or 0.0
+            bunga0 = x.get("beban_bunga") or 0.0
+            tot_biaya = bahan0 + upah0 + ovh0 + dep_hpp0 + jual0 + umum0 + dep_op0 + bunga0
+
+            def _pos_row(kode, domain, nama, cur_v, yoy_v, ket):
+                porsi_rev = (cur_v / rev * 100.0) if rev > 0 else 0.0
+                porsi_rev_y = (yoy_v / rev_y * 100.0) if (y and rev_y > 0 and yoy_v is not None) else None
+                d_pp = (porsi_rev - porsi_rev_y) if porsi_rev_y is not None else None
+                chg_pct = ((cur_v / yoy_v - 1.0) * 100.0) if (y and yoy_v and yoy_v > 0) else None
+                porsi_biaya = (cur_v / tot_biaya * 100.0) if tot_biaya > 0 else 0.0
+                if cur_v <= 0:
+                    st = "netral"
+                elif d_pp is not None and d_pp >= 1.5:
+                    st = "kritis"
+                elif d_pp is not None and d_pp >= 0.5:
+                    st = "waspada"
+                else:
+                    st = "aman"
+                return {
+                    "kode": kode,
+                    "domain": domain,
+                    "nama": nama,
+                    "nilai": round(cur_v, 3),
+                    "nilai_teks": f.uang(cur_v),
+                    "yoy_teks": f.uang(yoy_v) if (y and yoy_v is not None) else "-",
+                    "chg_pct": round(chg_pct, 1) if chg_pct is not None else None,
+                    "chg_teks": f.nilai(chg_pct, "%", True) if chg_pct is not None else "-",
+                    "porsi_rev_pct": round(porsi_rev, 1),
+                    "d_porsi_pp": round(d_pp, 1) if d_pp is not None else None,
+                    "porsi_biaya_pct": round(porsi_biaya, 1),
+                    "status": st,
+                    "keterangan": ket,
+                }
+
+            struktur = [
+                _pos_row("bahan", "Bahan Baku", "Bahan baku & pembelian barang (HPP)", bahan0, y.get("hpp_bahan") if y else None,
+                         "Sensitif terhadap harga komoditas, kurs impor, dan tingkat waste/reject."),
+                _pos_row("upah", "SDM / Upah", "Upah tenaga kerja langsung (HPP)", upah0, y.get("hpp_upah") if y else None,
+                         "Sensitif terhadap kenaikan UMP/UMK, jam lembur, dan produktivitas per operator."),
+                _pos_row("operasional", "Operasional & BBM", "Overhead pabrik, energi/BBM & penyusutan produksi", ovh0 + dep_hpp0,
+                         ((y.get("hpp_overhead") or 0) + (y.get("hpp_penyusutan") or 0)) if y else None,
+                         "Mencakup listrik, BBM operasional, perawatan mesin, dan depresiasi lini."),
+                _pos_row("sales", "Sales & Distribusi", "Beban penjualan, distribusi, BBM kirim & promosi", jual0, y.get("beban_penjualan") if y else None,
+                         "Sensitif terhadap tarif BBM/ekspedisi, komisi penjualan, dan program promo."),
+                _pos_row("umum", "Umum & Adm", "Beban umum, gaji staf kantor & penyusutan usaha", umum0 + dep_op0,
+                         ((y.get("beban_umum_adm") or 0) + (y.get("beban_penyusutan_usaha") or 0)) if y else None,
+                         "Biaya tetap kantor (gaji staf, sewa, IT, legal) yang menekan margin saat sales turun."),
+                _pos_row("keuangan", "Keuangan / Bunga", "Beban bunga bank & pembiayaan", bunga0, y.get("beban_bunga") if y else None,
+                         "Sensitif terhadap kenaikan suku bunga kredit (BI Rate) dan penarikan modal kerja."),
+            ]
+
+            def _sim(kode_dom, label_dom, judul, asumsi, pos_kena, *,
+                     harga=0.0, vol=0.0, diskon=0.0, bahan=0.0, upah=0.0, bbm=0.0, overhead=0.0, umum=0.0, bunga=0.0, ket=""):
+                # Kenaikan BBM berdampak langsung pada 40% beban distribusi/penjualan & 30% overhead energi
+                rev1 = rev * (1.0 + (harga + diskon) / 100.0) * (1.0 + vol / 100.0)
+                bahan1 = bahan0 * (1.0 + vol / 100.0) * (1.0 + bahan / 100.0)
+                upah1 = upah0 * (1.0 + (vol * 0.4) / 100.0) * (1.0 + upah / 100.0)
+                ovh1 = ovh0 * (1.0 + (overhead + bbm * 0.30) / 100.0)
+                hpp1 = bahan1 + upah1 + ovh1 + dep_hpp0
+                jual1 = jual0 * (1.0 + (vol * 0.35) / 100.0) * (1.0 + (bbm * 0.40) / 100.0)
+                umum1 = umum0 * (1.0 + umum / 100.0)
+                opex1 = jual1 + umum1 + dep_op0
+                bunga1 = bunga0 * (1.0 + bunga / 100.0)
+                ebit1 = rev1 - hpp1 - opex1
+                ebt1 = ebit1 + lain0 - bunga1
+                pajak1 = (ebt1 * etr) if ebt1 > 0 else 0.0
+                ni1 = ebt1 - pajak1
+                d_ni = ni1 - ni0
+                d_rev = rev1 - rev
+                d_biaya = (hpp1 + opex1 + bunga1) - (x["hpp"] + x["beban_usaha"] + bunga0)
+                d_ni_pct = (d_ni / abs(ni0) * 100.0) if ni0 != 0 else None
+                nm1 = (ni1 / rev1 * 100.0) if rev1 > 0 else 0.0
+                if ni1 <= 0 or (d_ni_pct is not None and d_ni_pct <= -25.0):
+                    st = "kritis"
+                elif d_ni < 0 and (d_ni_pct is not None and d_ni_pct <= -8.0):
+                    st = "waspada"
+                else:
+                    st = "aman"
+                return {
+                    "kode_domain": kode_dom,
+                    "domain": label_dom,
+                    "skenario": judul,
+                    "asumsi": asumsi,
+                    "pos_terdampak": pos_kena,
+                    "dampak_pendapatan_teks": f.uang(d_rev, True) if abs(d_rev) > 0.01 else "-",
+                    "dampak_biaya_teks": f.uang(d_biaya, True) if abs(d_biaya) > 0.01 else "-",
+                    "dampak_laba": round(d_ni, 3),
+                    "dampak_laba_teks": f.uang(d_ni, True),
+                    "dampak_laba_pct": round(d_ni_pct, 1) if d_ni_pct is not None else None,
+                    "dampak_laba_pct_teks": f.nilai(d_ni_pct, "%", True) if d_ni_pct is not None else "-",
+                    "laba_baru_teks": f.uang(ni1),
+                    "margin_bersih_baru_pct": round(nm1, 1),
+                    "status": st,
+                    "keterangan": ket,
+                    "slider": {
+                        "harga": harga, "vol": vol, "diskon": diskon,
+                        "bahan": bahan, "upah": upah, "bbm": bbm,
+                        "overhead": overhead, "umum": umum, "bunga": bunga,
+                    },
+                }
+
+            skenario = [
+                _sim("sales", "Sales & Harga", "Penurunan sales -10%", "Volume penjualan turun 10%, biaya tetap bertahan",
+                     "Pendapatan, HPP variabel", vol=-10,
+                     ket="Uji daya tahan margin saat permintaan melambat; biaya tetap kantor & penyusutan tidak ikut turun."),
+                _sim("sales", "Sales & Harga", "Penurunan sales berat -20%", "Volume penjualan turun 20%",
+                     "Pendapatan, HPP variabel", vol=-20,
+                     ket="Skenario resesi/kehilangan pelanggan utama; pantau titik impas laba usaha."),
+                _sim("sales", "Sales & Harga", "Kenaikan sales +10%", "Volume penjualan naik 10%",
+                     "Pendapatan, HPP variabel", vol=10,
+                     ket="Mengukur daya ungkit (operating leverage) tambahan penjualan terhadap laba bersih."),
+                _sim("sales", "Sales & Harga", "Harga jual dinaikkan +5%", "Harga naik 5%, volume tetap",
+                     "Pendapatan neto", harga=5,
+                     ket="Pengungkit laba paling kuat karena seluruh kenaikan harga mengalir langsung ke laba kotor."),
+                _sim("sales", "Sales & Harga", "Harga naik +5%, volume turun -3%", "Harga +5% dengan elastisitas volume -3%",
+                     "Pendapatan, HPP variabel", harga=5, vol=-3,
+                     ket="Simulasi realistis saat menaikkan harga jual dan sebagian kecil pelanggan sensitif harga pindah."),
+                _sim("sales", "Sales & Harga", "Potong diskon & retur +2% omzet", "Kebocoran diskon/retur ditekan 2% dari omzet",
+                     "Potongan & retur penjualan", diskon=2,
+                     ket="Perbaikan disiplin harga dan kontrol retur tanpa perlu menaikkan harga katalog."),
+                _sim("bahan", "Bahan Baku", "Harga bahan baku naik +10%", "Biaya bahan baku / pembelian naik 10%",
+                     "HPP Bahan Baku", bahan=10,
+                     ket="Tekanan inflasi pemasok atau komoditas; cek kontrak jangka panjang & alternatif supplier."),
+                _sim("bahan", "Bahan Baku", "Efisiensi bahan / tekan waste -5%", "Pemakaian bahan lebih hemat 5%",
+                     "HPP Bahan Baku", bahan=-5,
+                     ket="Dampak langsung penurunan reject, scrap, dan negosiasi harga beli pemasok."),
+                _sim("upah", "SDM / Upah", "Kenaikan UMP / upah langsung +8%", "Upah tenaga kerja produksi naik 8%",
+                     "HPP Upah Langsung", upah=8,
+                     ket="Simulasi penyesuaian UMP/UMK tahunan dan tekanan lembur produksi."),
+                _sim("operasional", "Operasional & BBM", "BBM & ongkos kirim mahal (+20%)", "Tarif BBM & logistik naik 20% (40% beban jual + 30% overhead)",
+                     "Beban Distribusi & Overhead Energi", bbm=20,
+                     ket="Menangkap efek berantai kenaikan BBM terhadap armada pengiriman, ekspedisi, dan genset/energi."),
+                _sim("operasional", "Operasional & BBM", "Overhead pabrik & listrik naik +15%", "Biaya utilitas, perawatan & overhead naik 15%",
+                     "HPP Overhead Pabrik", overhead=15,
+                     ket="Tekanan tarif listrik industri, sparepart, dan perawatan mesin."),
+                _sim("operasional", "Operasional & BBM", "Efisiensi operasional & energi -10%", "Penghematan overhead & utilitas 10%",
+                     "HPP Overhead Pabrik", overhead=-10,
+                     ket="Hasil optimasi jadwal shift, pemeliharaan preventif, dan penghematan energi."),
+                _sim("umum", "Umum & Adm", "Beban umum & kantor bengkak +10%", "Beban umum & administrasi naik 10%",
+                     "Beban Umum & Administrasi", umum=10,
+                     ket="Risiko pembengkakan biaya overhead kantor non-produktif."),
+                _sim("umum", "Umum & Adm", "Efisiensi biaya kantor (ZBB) -10%", "Pemangkasan beban umum & adm 10%",
+                     "Beban Umum & Administrasi", umum=-10,
+                     ket="Dampak penerapan zero-based budgeting pada pos operasional kantor."),
+                _sim("keuangan", "Keuangan / Bunga", "Beban bunga bank naik +20%", "Suku bunga pinjaman naik (beban bunga +20%)",
+                     "Beban Bunga", bunga=20,
+                     ket="Paparan kenaikan suku bunga kredit modal kerja/investasi terhadap laba bersih."),
+            ]
+            out[pid] = {
+                "total_biaya_teks": f.uang(tot_biaya),
+                "struktur": struktur,
+                "skenario": skenario,
+            }
+        return out
 
     def putusan(self, pid, rows, grade):
         H = self.hasil[pid]

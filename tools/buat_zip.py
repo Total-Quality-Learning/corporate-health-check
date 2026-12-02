@@ -15,8 +15,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-# Skrip bersama yang ikut disalin ke zip skill lain (skill harus mandiri setelah diunggah).
-BAWA = {"uji-ketahanan-kas": ("laporan-analisa/scripts/analisa.py", "laporan-analisa/scripts/baca_paket.py")}
+# Skrip/referensi bersama yang ikut disalin ke zip skill lain (skill harus mandiri setelah diunggah).
+BAWA = {
+    "uji-ketahanan-kas": ("laporan-analisa/scripts/analisa.py", "laporan-analisa/scripts/baca_paket.py"),
+    "laporan-analisa": ("benchmark-gaji-industri/references/seed-datamart-gaji.json",),
+}
 ABAIKAN = {"__pycache__", ".DS_Store", "node_modules", "package-lock.json"}
 
 
@@ -33,7 +36,8 @@ def main(argv=None) -> int:
                 if f.is_file() and not (set(f.parts) & ABAIKAN) and f.name not in ABAIKAN and f.suffix != ".pyc":
                     z.write(f, Path(skill.name) / f.relative_to(skill))
             for f in BAWA.get(skill.name, ()):
-                z.write(ROOT / "skills" / f, Path(skill.name) / "scripts" / Path(f).name)
+                sub_dir = "references" if "/references/" in f else "scripts"
+                z.write(ROOT / "skills" / f, Path(skill.name) / sub_dir / Path(f).name)
             pilih = {"baca-laporan-keuangan": ("lk-tahunan.json", "LK-Tahunan.xlsx", "LK-2025-*.pdf", "README.md"),
                      "laporan-analisa": ("Data-Keuangan-Bulanan.xlsx",),
                      "uji-ketahanan-kas": ("Data-Keuangan-Bulanan.xlsx",),

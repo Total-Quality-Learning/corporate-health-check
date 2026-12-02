@@ -702,6 +702,79 @@ Keuangan &amp; Umum: 22</textarea>
         <p class="muted">Isi jumlah karyawan dan komposisi departemen di kiri, lalu klik <strong>Hitung Rasio Rp/Karyawan &amp; Budget</strong>.</p>
       </div>
     </div>
+
+    <div class="grid-2" style="margin-top:16px;">
+      <div class="card">
+        <h2>Benchmark Biaya Gaji Industri (Datamart &amp; Fallback API)</h2>
+        <p class="muted">Bandingkan biaya gaji perusahaan terhadap industri sejenis dari <strong>Datamart SQLite</strong>. Jika industri belum ditemukan di datamart, sistem otomatis menghubungi <strong>API Fallback</strong>.</p>
+        <div class="row-2">
+          <label class="field">Industri Sejenis
+            <input type="text" id="bg-industri" list="bg-industri-list" value="manufaktur_garmen" placeholder="mis. manufaktur garmen, distribusi fmcg, klinik gigi">
+            <datalist id="bg-industri-list"></datalist>
+          </label>
+          <label class="field">Wilayah Operasi (Indeks UMP)
+            <select id="bg-wilayah">
+              <option value="nasional">Nasional (Acuan Rata-rata)</option>
+              <option value="dki_jakarta">DKI Jakarta</option>
+              <option value="jawa_barat_industri">Jawa Barat (Bodebek &amp; Karawang)</option>
+              <option value="jawa_barat_lain">Jawa Barat (Bandung &amp; Sekitarnya)</option>
+              <option value="banten">Banten (Tangerang &amp; Cilegon)</option>
+              <option value="jawa_timur_ring1">Jawa Timur (Surabaya &amp; Ring 1)</option>
+              <option value="jawa_tengah">Jawa Tengah (Semarang)</option>
+              <option value="diy">DI Yogyakarta</option>
+              <option value="bali">Bali</option>
+              <option value="sumatera_utara">Sumatera Utara (Medan)</option>
+              <option value="kalimantan_timur">Kalimantan Timur</option>
+              <option value="sulawesi_selatan">Sulawesi Selatan (Makassar)</option>
+            </select>
+          </label>
+        </div>
+        <div class="row-2">
+          <label class="field">Total Biaya Gaji Tahunan (Juta Rp)
+            <input type="number" id="bg-gaji-thn" step="0.1" placeholder="mis. 9600 (= Rp9,6 M/thn)">
+          </label>
+          <label class="field">Skala Usaha
+            <select id="bg-skala">
+              <option value="kecil">Kecil</option>
+              <option value="menengah" selected>Menengah</option>
+              <option value="besar">Besar</option>
+            </select>
+          </label>
+        </div>
+        <div class="row-2">
+          <label class="field">Endpoint API Fallback Kustom (Opsional)
+            <input type="url" id="bg-api-url" placeholder="https://api.perusahaan.id/benchmark-gaji">
+          </label>
+          <label class="field">API Key (Opsional)
+            <input type="password" id="bg-api-key" placeholder="Bearer token / API key">
+          </label>
+        </div>
+        <label style="display:flex; gap:8px; align-items:center; font-size:0.86rem; margin-bottom:10px;">
+          <input type="checkbox" id="bg-simpan-api" checked> Simpan otomatis hasil API fallback ke Datamart lokal
+        </label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-primary" id="bg-run" onclick="jalankanBenchmarkGaji()">Bandingkan Biaya Gaji Industri</button>
+          <button class="btn btn-soft" type="button" onclick="muatDatamartGaji()">Lihat Isi Datamart</button>
+          <button class="btn btn-soft" type="button" onclick="sinkronApiGaji()">Tarik via API Fallback</button>
+        </div>
+        <hr style="border:none; border-top:1px solid var(--line); margin:14px 0;">
+        <h3 style="margin:0 0 8px; font-size:0.95rem;">Kelola Datamart Gaji (Impor CSV/Excel atau JSON)</h3>
+        <div class="row-2">
+          <label class="field">Impor CSV / Excel / JSON ke Datamart
+            <input type="file" id="dm-file" accept=".csv,.tsv,.xlsx,.xlsm,.json">
+          </label>
+          <div style="display:flex; align-items:flex-end; gap:8px; padding-bottom:10px;">
+            <button class="btn btn-soft" type="button" onclick="imporDatamartGaji()">Impor ke Datamart</button>
+            <a class="btn btn-soft" href="/api/template/template-datamart-gaji.csv" download>Unduh Template CSV</a>
+          </div>
+        </div>
+        <div id="dm-status" style="margin-top:6px;"></div>
+      </div>
+      <div class="card" id="bg-result">
+        <h2>Hasil Benchmark Biaya Gaji &amp; Datamart</h2>
+        <p class="muted">Pilih industri sejenis &amp; isi total biaya gaji tahunan (atau unggah CSV SDM di atas), lalu klik <strong>Bandingkan Biaya Gaji Industri</strong>.</p>
+      </div>
+    </div>
   </section>
 
   <!-- TAB 7: BEDAH MODAL KERJA -->
@@ -960,6 +1033,7 @@ const STATE = {
     ekonomi: null,
     emiten: null,
     sdm: null,
+    benchmark_gaji: null,
     modal_kerja: null,
     profitabilitas: null,
     risiko_pajak: null,
@@ -1058,6 +1132,7 @@ const AI_MODUL_LIST = [
   ["ekonomi", "4. Risiko Ekonomi Daerah"],
   ["emiten", "5. Benchmark Emiten IDX"],
   ["sdm", "6. Efisiensi SDM & Budget"],
+  ["benchmark_gaji", "6b. Benchmark Biaya Gaji Industri"],
   ["modal_kerja", "7. Bedah Modal Kerja (Piutang & Stok)"],
   ["profitabilitas", "8. Profitabilitas Produk & Pelanggan"],
   ["risiko_pajak", "9. Pra-Audit Risiko Pajak (SP2DK)"],
@@ -1101,6 +1176,7 @@ function perbaruiStatusModul() {
       ["ekonomi", "4. Risiko Ekonomi Daerah"],
       ["emiten", "5. Benchmark Emiten IDX"],
       ["sdm", "6. Efisiensi SDM & Budget"],
+      ["benchmark_gaji", "6b. Benchmark Biaya Gaji Industri"],
       ["modal_kerja", "7. Bedah Modal Kerja"],
       ["profitabilitas", "8. Profitabilitas Produk"],
       ["risiko_pajak", "9. Risiko Pajak (SP2DK)"],
@@ -1337,11 +1413,16 @@ async function jalankanBulanan() {
   out.innerHTML = '<h2>Hasil Laporan Rapat Direksi</h2><p class="muted">Memvalidasi neraca dan menyusun laporan...</p>';
   try {
     const inp = await kumpulkanInput("b");
+    const eksternal = {};
+    ["emiten", "sdm", "benchmark_gaji", "ekonomi"].forEach(k => {
+      if (STATE.jobs[k]) eksternal[k] = STATE.jobs[k];
+    });
     const data = await postApi("/api/laporan-analisa", {
       ...inp,
       mode: document.getElementById("b-mode").value,
       gaya_cerita: document.getElementById("b-gaya").value,
       samarkan: document.getElementById("b-samarkan").checked,
+      eksternal,
     });
     STATE.jobs.laporan = { job_id: data.job_id, file: "laporan.json" };
     perbaruiStatusModul();
@@ -1729,6 +1810,133 @@ async function jalankanSdm() {
   }
 }
 
+async function muatOpsiDatamartGaji() {
+  try {
+    const resp = await fetch("/api/datamart/gaji/industri");
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) return;
+    const dl = document.getElementById("bg-industri-list");
+    if (dl && Array.isArray(data.industri)) {
+      dl.innerHTML = data.industri.map(i => `<option value="${esc(i.kode_industri)}">${esc(i.nama_industri)} (${esc(i.sektor)})</option>`).join("");
+    }
+  } catch (_) {}
+}
+
+async function jalankanBenchmarkGaji() {
+  const btn = document.getElementById("bg-run");
+  const out = document.getElementById("bg-result");
+  btn.disabled = true;
+  out.innerHTML = '<h2>Hasil Benchmark Biaya Gaji &amp; Datamart</h2><p class="muted">Mencari di Datamart lokal dan fallback API bila belum cocok...</p>';
+  try {
+    const src = sumberRasioAktif() || { sample_case: document.getElementById("s-case").value };
+    let payload = {
+      ...src,
+      industri: document.getElementById("bg-industri").value.trim(),
+      wilayah: document.getElementById("bg-wilayah").value,
+      skala: document.getElementById("bg-skala").value,
+      karyawan: Number(document.getElementById("s-karyawan").value || 0) || undefined,
+      simpan_api: document.getElementById("bg-simpan-api").checked,
+    };
+    const gajiThn = document.getElementById("bg-gaji-thn").value.trim();
+    if (gajiThn !== "") payload.biaya_gaji_tahunan = Number(gajiThn);
+    const apiUrl = document.getElementById("bg-api-url").value.trim();
+    const apiKey = document.getElementById("bg-api-key").value.trim();
+    if (apiUrl) payload.api_url = apiUrl;
+    if (apiKey) payload.api_key = apiKey;
+    const fileEl = document.getElementById("s-file");
+    if (fileEl && fileEl.files && fileEl.files[0]) {
+      const f = await bacaFileBase64("s-file");
+      payload = { ...payload, ...f };
+    }
+    const data = await postApi("/api/benchmark-gaji", payload);
+    STATE.jobs.benchmark_gaji = { job_id: data.job_id, file: "benchmark-gaji.json" };
+    perbaruiStatusModul();
+    muatOpsiDatamartGaji();
+    out.innerHTML = `
+      <h2>Benchmark Biaya Gaji Industri</h2>
+      ${renderAiQuickBar(["benchmark_gaji", "sdm"], "Benchmark Biaya Gaji Industri")}
+      ${renderDownloadBar(data.job_id, data.files)}
+      <pre class="md-view">${esc(data.md)}</pre>
+    `;
+  } catch (err) {
+    out.innerHTML = `<h2>Proses Gagal</h2><div class="alert alert-err">${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function muatDatamartGaji() {
+  const out = document.getElementById("bg-result");
+  out.innerHTML = '<h2>Isi Datamart Benchmark Gaji</h2><p class="muted">Memuat tabel datamart...</p>';
+  try {
+    const resp = await fetch("/api/datamart/gaji?jenis=benchmark");
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memuat datamart.");
+    const rows = (data.data || []).map(r => `<tr>
+      <td><strong>${esc(r.nama_industri)}</strong><br><span class="muted">${esc(r.kode_industri)} | ${esc(r.kode_wilayah)} (${esc(r.skala_usaha)}, ${esc(r.tahun)})</span></td>
+      <td style="text-align:right">${r.porsi_gaji_pendapatan_median ?? "-"}%</td>
+      <td style="text-align:right">${r.gaji_per_karyawan_bulan_median_jt ?? "-"} JT</td>
+      <td><span class="tag">${esc(r.status_verifikasi)}</span><br><span class="muted">${esc(r.sumber)}</span></td>
+    </tr>`).join("");
+    out.innerHTML = `
+      <h2>Isi Datamart Benchmark Gaji (${data.jumlah} baris)</h2>
+      <p class="muted">Lokasi SQLite: <code>${esc(data.db_path)}</code> | Total industri: ${data.ringkasan.jumlah_industri} | Total log API: ${data.ringkasan.jumlah_log}</p>
+      <div style="overflow:auto; max-height:460px;">
+        <table style="width:100%; border-collapse:collapse; font-size:0.84rem;">
+          <thead><tr><th>Industri &amp; Wilayah</th><th style="text-align:right">Gaji/Omzet</th><th style="text-align:right">Gaji/Org/Bln</th><th>Sumber</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  } catch (err) {
+    out.innerHTML = `<h2>Gagal Memuat Datamart</h2><div class="alert alert-err">${esc(err.message)}</div>`;
+  }
+}
+
+async function imporDatamartGaji() {
+  const st = document.getElementById("dm-status");
+  try {
+    const f = await bacaFileBase64("dm-file");
+    st.innerHTML = '<div class="alert alert-warn">Mengimpor data ke datamart...</div>';
+    const data = await postApi("/api/datamart/gaji", f);
+    st.innerHTML = `<div class="alert alert-ok">Berhasil mengimpor <strong>${data.jumlah_diimpor}</strong> baris benchmark ke Datamart.</div>`;
+    muatOpsiDatamartGaji();
+    muatDatamartGaji();
+  } catch (err) {
+    st.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+  }
+}
+
+async function sinkronApiGaji() {
+  const st = document.getElementById("dm-status");
+  const industri = document.getElementById("bg-industri").value.trim();
+  if (!industri) {
+    st.innerHTML = '<div class="alert alert-err">Isi nama industri terlebih dahulu.</div>';
+    return;
+  }
+  st.innerHTML = '<div class="alert alert-warn">Memanggil API fallback untuk ' + esc(industri) + '...</div>';
+  try {
+    const data = await postApi("/api/datamart/gaji/sinkron-api", {
+      industri,
+      wilayah: document.getElementById("bg-wilayah").value,
+      skala: document.getElementById("bg-skala").value,
+      api_url: document.getElementById("bg-api-url").value.trim() || undefined,
+      api_key: document.getElementById("bg-api-key").value.trim() || undefined,
+      paksa_api: true,
+      simpan_api: document.getElementById("bg-simpan-api").checked,
+    });
+    if (data.cocok) {
+      st.innerHTML = `<div class="alert alert-ok">Data ditemukan via <strong>${esc(data.sumber_pencarian)}</strong> (${esc((data.benchmark || {}).sumber || "-")}).</div>`;
+      muatOpsiDatamartGaji();
+      muatDatamartGaji();
+    } else {
+      st.innerHTML = `<div class="alert alert-warn">${esc(data.pesan || "Tidak ditemukan data yang cocok di API eksternal.")}</div>`;
+    }
+  } catch (err) {
+    st.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+  }
+}
+
 async function jalankanModalKerja() {
   const btn = document.getElementById("mk-run");
   const out = document.getElementById("mk-result");
@@ -2035,7 +2243,7 @@ async function muatInfo() {
   ).join("");
 }
 
-muatInfo().catch(console.error);
+muatInfo().then(muatOpsiDatamartGaji).catch(console.error);
 </script>
 </body>
 </html>

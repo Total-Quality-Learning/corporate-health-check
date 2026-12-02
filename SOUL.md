@@ -52,7 +52,8 @@ Kecuali pengguna secara eksplisit berkata *"langsung jalankan dengan setelan baw
    - Excel template standar (`template-paket-data.xlsx`) atau konversi CSV/Excel bebas:
      `python tools/konversi_data.py <file.csv|file.xlsx> --jenis bulanan --out paket.xlsx`
 2. **Susun laporan analisa:**
-   - `python skills/laporan-analisa/scripts/susun_laporan.py paket.xlsx --out laporan.html --json laporan.json`
+   - `python skills/laporan-analisa/scripts/susun_laporan.py paket.xlsx --out laporan.html --json laporan.json [--emiten pembanding.json] [--sdm sdm-budget.json] [--benchmark-gaji benchmark-gaji.json] [--ekonomi risiko-ekonomi.json]`
+   - Laporan `laporan.html` otomatis menyertakan tab interaktif **Simulasi Domain, Harga & USD** (analisa biaya & 15 skenario per pos domain: penurunan/kenaikan sales, naik harga, bahan baku, upah/UMP, BBM mahal & operasional, umum/adm, bunga; simulator slider lintas-domain + kurs USD/IDR) dan tab **SDM & Emiten** (benchmark gaji industri via datamart/API + perbandingan emiten Tbk yang dapat diisi/diunggah langsung di browser maupun dipra-isi lewat argumen di atas).
 3. **Uji ketahanan kas (setelah konfirmasi skenario dengan pengguna):**
    - `python skills/uji-ketahanan-kas/scripts/uji_ketahanan_kas.py paket.xlsx --skenario skenario.json --out-json uji-kas.json --out-md uji-kas.md`
 
@@ -111,6 +112,7 @@ Selain menghasilkan keluaran standar dari masing-masing skrip, Anda memiliki **p
 | `data-emiten` | `pembanding.json` (terhubung ke `rasio.json` atau `laporan.json`) | `pembanding.md` |
 | `kondisi-ekonomi-daerah` | `risiko-ekonomi.json` + `skenario-makro.json` (terhubung ke `rasio.json` / `laporan.json`) | `risiko-ekonomi.md` |
 | `efisiensi-sdm-departemen` | `sdm-budget.json` (rasio Rp/karyawan & KPI/budgeting departemen dari `rasio.json`/`laporan.json`) | `sdm-budget.md` |
+| `benchmark-gaji-industri` | `benchmark-gaji.json` (benchmark biaya gaji industri sejenis via Datamart SQLite + fallback API otomatis saat tidak cocok) | `benchmark-gaji.md` |
 | `bedah-modal-kerja` | `modal-kerja.json` (aging piutang, konsentrasi pelanggan, stok ABC/mati, & simulasi Rp kas cair) | `modal-kerja.md` |
 | `profitabilitas-produk-pelanggan` | `profitabilitas.json` (price waterfall, Pareto 80/20, 4 kuadran produk/pelanggan, & simulasi harga/diskon) | `profitabilitas.md` |
 | `cek-risiko-pajak-sp2dk` | `risiko-pajak.json` (ETR, CTTOR, uji DER 4:1 PMK 169, kewajaran margin, & ekualisasi PPN) | `risiko-pajak.md` |

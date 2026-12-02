@@ -26,6 +26,56 @@ from baca_paket import PaketError, baca  # noqa: E402
 TEMPLATE = HERE.parent / "templates" / "laporan.html"
 
 
+def _muat_datamart_gaji_ringkas() -> dict:
+    """Muat katalog industri & wilayah dari Datamart SQLite (atau seed JSON) agar tersedia di HTML interaktif."""
+    repo_skills = HERE.parents[1]
+    bgi_scripts = repo_skills / "benchmark-gaji-industri" / "scripts"
+    seed_candidates = [
+        repo_skills / "benchmark-gaji-industri" / "references" / "seed-datamart-gaji.json",
+        HERE.parent / "references" / "seed-datamart-gaji.json",
+    ]
+    if (bgi_scripts / "datamart_gaji.py").is_file():
+        try:
+            if str(bgi_scripts) not in sys.path:
+                sys.path.insert(0, str(bgi_scripts))
+            import datamart_gaji  # noqa: E402
+            dm_bench = datamart_gaji.daftar_datamart("benchmark")
+            dm_wil = datamart_gaji.daftar_datamart("wilayah")
+            dm_ind = datamart_gaji.daftar_datamart("industri")
+            return {
+                "sumber": "datamart_sqlite",
+                "industri": dm_ind.get("data", []),
+                "wilayah": dm_wil.get("data", []),
+                "benchmark": dm_bench.get("data", []),
+            }
+        except Exception:
+            pass
+    for seed_file in seed_candidates:
+        if seed_file.is_file():
+            try:
+                raw = json.loads(seed_file.read_text(encoding="utf-8-sig"))
+                ind_map = {i["kode_industri"]: i for i in raw.get("industri", [])}
+                bench = []
+                for b in raw.get("benchmark_gaji", []):
+                    im = ind_map.get(b.get("kode_industri"), {})
+                    bench.append({**im, **b})
+                return {
+                    "sumber": "seed_json",
+                    "industri": raw.get("industri", []),
+                    "wilayah": raw.get("wilayah", []),
+                    "benchmark": bench,
+                }
+            except Exception:
+                pass
+    return {"sumber": "kosong", "industri": [], "wilayah": [], "benchmark": []}
+
+
+def _baca_json_opsional(p: Path | None) -> dict | None:
+    if not p or not p.is_file():
+        return None
+    return json.loads(p.read_text(encoding="utf-8-sig"))
+
+
 def ringkas(vm: dict) -> str:
     m = vm["meta"]
     L = [f"Laporan: {m['perusahaan']} | {vm['periode']['month']['label']} | data: {m['tingkat_data']}",
@@ -36,6 +86,23 @@ def ringkas(vm: dict) -> str:
         L.append(f"      Fakta: {c['fakta']}")
         L.append(f"      Penyebab: {c['penyebab']}")
     L.append("")
+    dom_ytd = (vm.get("domain_biaya") or {}).get("ytd") or {}
+    if dom_ytd.get("skenario"):
+        L.append("Skenario biaya & bisnis per pos domain (YTD):")
+        for sc in dom_ytd["skenario"]:
+            if sc["skenario"] in (
+                "Penurunan sales -10%",
+                "Kenaikan sales +10%",
+                "Harga jual dinaikkan +5%",
+                "Harga bahan baku naik +10%",
+                "Kenaikan UMP / upah langsung +8%",
+                "BBM & ongkos kirim mahal (+20%)",
+            ):
+                L.append(
+                    f"  - [{sc['domain']}] {sc['skenario']}: dampak laba {sc['dampak_laba_teks']} "
+                    f"({sc['dampak_laba_pct_teks']}), laba baru {sc['laba_baru_teks']} [{sc['status'].upper()}]"
+                )
+        L.append("")
     L.append("Gerbang validasi: " + ", ".join(f"{g['kode']} {g['status']}" for g in vm["gerbang"]))
     perlu = [k["bagian"] for k in vm["kelengkapan"] if not k["ada"]]
     if perlu:
@@ -51,6 +118,10 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path("laporan-analisa.html"))
     ap.add_argument("--json", type=Path, help="Simpan view model (semua angka) sebagai JSON")
     ap.add_argument("--narasi", type=Path, help="JSON surat_direksi / catatan_analis (opsional)")
+    ap.add_argument("--emiten", type=Path, help="pembanding.json (ringkas_emiten.py --out-json) untuk tab SDM & Emiten")
+    ap.add_argument("--sdm", type=Path, help="sdm-budget.json (analisa_sdm_budget.py --out-json) untuk tab SDM & Emiten")
+    ap.add_argument("--benchmark-gaji", type=Path, help="benchmark-gaji.json (analisa_gaji_industri.py --out-json)")
+    ap.add_argument("--ekonomi", type=Path, help="risiko-ekonomi.json (analisa_risiko_ekonomi.py --out-json)")
     ap.add_argument("--mode", choices=["direksi", "lengkap"], help="Tampilan awal laporan (bawaan: preferensi atau direksi)")
     ap.add_argument("--gaya-cerita", choices=["narasi", "checklist"], help="Bentuk cerita utama (bawaan: preferensi)")
     ap.add_argument("--preferensi", type=Path, help="preferensi.json dari skill tampilan-direksi")
@@ -75,6 +146,13 @@ def main(argv=None) -> int:
         pref = json.loads(a.preferensi.read_text(encoding="utf-8-sig"))
     vm["tampilan"] = {"mode": a.mode or pref.get("mode_laporan") or "direksi",
                       "cerita": a.gaya_cerita or ("checklist" if pref.get("gaya_narasi") == "checklist" else "narasi")}
+    vm["eksternal"] = {
+        "emiten": _baca_json_opsional(a.emiten),
+        "sdm": _baca_json_opsional(a.sdm),
+        "benchmark_gaji": _baca_json_opsional(a.benchmark_gaji),
+        "ekonomi": _baca_json_opsional(a.ekonomi),
+        "datamart_gaji": _muat_datamart_gaji_ringkas(),
+    }
     data = json.dumps(vm, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/null", data)
     a.out.write_text(html, encoding="utf-8")

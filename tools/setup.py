@@ -32,7 +32,7 @@ EMITEN_DIR = SK / "data-emiten" / "scripts"
 REQ_FILE = ROOT / "requirements.txt"
 REQ_OPT_FILE = ROOT / "requirements-optional.txt"
 PDF_MODULES = ("pypdf", "pdfplumber", "fitz")
-FOLDER_KERJA = ("hasil", "dist")
+FOLDER_KERJA = ("hasil", "dist", "datamart")
 
 
 def _ada_modul(nama: str) -> bool:
@@ -240,6 +240,7 @@ def _daftar_kesiapan_skill(py: dict[str, Any], nd: dict[str, Any]) -> list[dict[
         ("uji-ketahanan-kas", excel_ok, "Siap (stress test kas + kovenan)"),
         ("kondisi-ekonomi-daerah", py["python_ok"], "Siap (World Bank API / CSV daerah)"),
         ("efisiensi-sdm-departemen", py["python_ok"], "Siap (Rp/karyawan + KPI budgeting)"),
+        ("benchmark-gaji-industri", py["python_ok"], "Siap (Datamart SQLite + API fallback gaji industri)"),
         ("bedah-modal-kerja", excel_ok, "Siap (Aging Piutang, Stok Mati, & Kas Cair)"),
         ("profitabilitas-produk-pelanggan", excel_ok, "Siap (Waterfall, Pareto 80/20, 4 Kuadran)"),
         ("cek-risiko-pajak-sp2dk", py["python_ok"], "Siap (ETR, CTTOR, DER 4:1 PMK 169)"),

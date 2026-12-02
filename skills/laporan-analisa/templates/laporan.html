@@ -100,7 +100,29 @@ details.more>summary{cursor:pointer;font-weight:650;color:var(--brand);padding:6
 .guide ul{margin:6px 0;padding-left:20px}
 .decision li{margin:10px 0}
 .small{font-size:13px} .muted{color:var(--sub)}
+.sim-grid{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:start}
+.sim-ctrl{margin:10px 0}
+.sim-ctrl .top-row{display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;margin-bottom:3px}
+.sim-ctrl .top-row b{font-variant-numeric:tabular-nums;color:var(--brand)}
+.sim-ctrl input[type="range"]{width:100%;accent-color:var(--brand);cursor:pointer}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.presets button{border:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;cursor:pointer}
+.presets button:hover{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+.inp,.sel{width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13.5px;background:var(--card);color:var(--ink)}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+.flbl{display:block;font-size:12.5px;color:var(--sub);margin-bottom:3px;font-weight:600}
+.hm-ok{background:var(--ok-bg);color:var(--ok);font-weight:650}
+.hm-warn{background:var(--warn-bg);color:var(--warn);font-weight:650}
+.hm-bad{background:var(--bad-bg);color:var(--bad);font-weight:650}
+.mini-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:12px}
+.mcard{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.mcard .ml{font-size:12px;color:var(--sub)}
+.mcard .mv{font-size:19px;font-weight:750;margin:2px 0;font-variant-numeric:tabular-nums}
+.mcard .ms{font-size:12px;color:var(--sub)}
+.btn-brand{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn-brand:hover{opacity:.92;border-color:var(--brand)}
 footer{border-top:1px solid var(--line);color:var(--sub);font-size:12.5px;padding:16px 0 30px}
+@media (max-width:860px){.sim-grid{grid-template-columns:1fr} .frow{grid-template-columns:1fr}}
 @media (max-width:820px){.controls .seg{flex-wrap:wrap} .g3,.g2{grid-template-columns:1fr} .story{grid-template-columns:1fr} .story dl{grid-template-columns:1fr} .hero .val{font-size:26px}}
 @media print{
   nav.tabs,.controls,.noprint{display:none!important} body{background:#fff;font-size:12.5px}
@@ -373,7 +395,657 @@ function tabRumus(){
     <li>${esc(D.meta.versi)} | dibuat ${esc(D.meta.dibuat)}${D.meta.sumber?' | '+esc(D.meta.sumber):''}</li></ul>`;
 }
 
-const TABS = [['ringkasan','Ringkasan',tabRingkasan],['kesehatan','Kesehatan',tabKesehatan],['kas','Arus kas',tabKas],['tren','Tren',tabTren],['lk','Laporan keuangan',tabLK],['ops','Operasional',tabOps],['rumus','Rumus & data',tabRumus]];
+const TABS = [['ringkasan','Ringkasan',tabRingkasan],['kesehatan','Kesehatan',tabKesehatan],['kas','Arus kas',tabKas],['tren','Tren',tabTren],['lk','Laporan keuangan',tabLK],['ops','Operasional',tabOps],['simulasi','Simulasi Domain, Harga & USD',tabSimulasi],['sdm_emiten','SDM & Emiten',tabSdmEmiten],['rumus','Rumus & data',tabRumus]];
+
+// =========================================================== SIMULASI HARGA & USD + SDM & EMITEN ===
+const SB = D.simulasi_basis || {samaran: !!(D.meta&&D.meta.samaran), rp: true, kurs_usd_default: 16000, periode: {}};
+const EK = D.eksternal || {};
+const DM = EK.datamart_gaji || {industri: [], wilayah: [], benchmark: []};
+
+const fmtId = (v, d=1) => v==null || isNaN(v) ? '-' : Number(v).toLocaleString('id-ID', {minimumFractionDigits: d, maximumFractionDigits: d});
+function fmtUangJt(v, tanda=false){
+  if (v==null || isNaN(v)) return 'PERLU DATA';
+  const neg = v < 0, a = Math.abs(v);
+  let s;
+  if (SB.samaran) s = fmtId(a, 1) + ' u';
+  else if (a >= 1e6) s = (SB.rp?'Rp':'') + fmtId(a/1e6, 2) + ' T';
+  else if (a >= 1000) s = (SB.rp?'Rp':'') + fmtId(a/1000, 2) + ' M';
+  else if (a >= 1) s = (SB.rp?'Rp':'') + fmtId(a, 1) + ' JT';
+  else { const rb = Math.round(a*1000); s = rb>0 ? (SB.rp?'Rp':'') + rb.toLocaleString('id-ID') + '.000' : (SB.rp?'Rp0':'0'); }
+  return neg ? ('-' + s) : (tanda && v > 0 ? '+' + s : s);
+}
+const simBase = () => (SB.periode && SB.periode[S.p]) || (SB.periode && SB.periode.ytd) || {pendapatan:0,hpp:0,hpp_bahan:0,hpp_upah:0,hpp_overhead:0,hpp_penyusutan:0,laba_kotor:0,beban_penjualan:0,beban_umum_adm:0,beban_penyusutan_usaha:0,beban_usaha:0,ebit:0,beban_bunga:0,pendapatan_beban_lain:0,ebt:0,beban_pajak:0,laba_bersih:0,arus_kas_operasi:0,utang_bank:0,tarif_pajak:0.22,faktor_tahunan:1,bulan_jumlah:12,rasio:{}};
+const domData = () => (D.domain_biaya && D.domain_biaya[S.p]) || (D.domain_biaya && D.domain_biaya.ytd) || {total_biaya_teks:'-', struktur:[], skenario:[]};
+
+function tebakKodeIndustri(teks){
+  const q = String(teks||'').toLowerCase();
+  const list = DM.industri || [];
+  if (!list.length) return '';
+  for (const it of list){
+    const hay = (it.kode_industri+' '+it.nama_industri+' '+(it.sinonim||'')).toLowerCase();
+    if (q && q.split(/[^a-z0-9]+/).filter(w=>w.length>=3).some(w=>hay.includes(w))) return it.kode_industri;
+  }
+  return list[0].kode_industri;
+}
+
+const SIM = {
+  harga: 0, vol: 0, diskon: 0, bahan: 0, upah: 0, bbm: 0, overhead: 0, umum: 0, bunga: 0,
+  domFilter: 'semua',
+  kursBase: (EK.ekonomi && EK.ekonomi.indikator && EK.ekonomi.indikator.kurs_usd && EK.ekonomi.indikator.kurs_usd.kini) || SB.kurs_usd_default || 16000,
+  kursScen: ((EK.ekonomi && EK.ekonomi.indikator && EK.ekonomi.indikator.kurs_usd && EK.ekonomi.indikator.kurs_usd.kini) || SB.kurs_usd_default || 16000) + 1000,
+  imporPct: 35, eksporPct: 10, opexUsdPct: 5, utangUsdPct: 0, passthroughPct: 0,
+  // SDM & Benchmark Gaji state
+  sdmIndustri: (EK.benchmark_gaji && EK.benchmark_gaji.pencarian_datamart_api && EK.benchmark_gaji.pencarian_datamart_api.benchmark && EK.benchmark_gaji.pencarian_datamart_api.benchmark.kode_industri) || tebakKodeIndustri(D.meta && D.meta.industri),
+  sdmWilayah: (EK.benchmark_gaji && EK.benchmark_gaji.pencarian_datamart_api && EK.benchmark_gaji.pencarian_datamart_api.benchmark && EK.benchmark_gaji.pencarian_datamart_api.benchmark.wilayah_diterapkan) || 'nasional',
+  sdmSkala: 'menengah',
+  sdmKaryawan: (EK.sdm && EK.sdm.sdm && EK.sdm.sdm.total_kini) || (EK.benchmark_gaji && EK.benchmark_gaji.gaji_perusahaan && EK.benchmark_gaji.gaji_perusahaan.total_karyawan) || 120,
+  sdmKaryawanLalu: (EK.sdm && EK.sdm.sdm && EK.sdm.sdm.total_lalu) || '',
+  sdmBiayaTahunan: (EK.benchmark_gaji && EK.benchmark_gaji.gaji_perusahaan && EK.benchmark_gaji.gaji_perusahaan.biaya_gaji_tahunan_juta) || (EK.sdm && EK.sdm.produktivitas && EK.sdm.produktivitas.total_biaya_sdm_juta) || '',
+  sdmCustomBench: (EK.benchmark_gaji && EK.benchmark_gaji.pencarian_datamart_api && EK.benchmark_gaji.pencarian_datamart_api.benchmark) || null,
+  sdmApiUrl: '',
+  sdmApiMsg: '',
+  // Emiten Tbk state
+  emitenRows: (function(){
+    const em = EK.emiten;
+    if (!em) return [];
+    const list = em.emiten || em.rows || [];
+    if (Array.isArray(list)) return list.map(x=>({kode:x.kode||x.name||'-', nama:x.nama||x.description||'', gm:x.gm??x.gross_margin_fy??null, om:x.om??x.operating_margin_fy??null, nm:x.nm??x.net_margin_fy??null, roe:x.roe??x.return_on_equity_fy??null, cr:x.cr??x.current_ratio_fy??null, der:x.der??x.debt_to_equity_fy??null, sumber:em.sumber||'pembanding.json'}));
+    if (list && typeof list === 'object') return Object.entries(list).map(([k,v])=>({kode:k, nama:v.description||'', gm:v.gross_margin_fy??null, om:v.operating_margin_fy??null, nm:v.net_margin_fy??null, roe:v.return_on_equity_fy??null, cr:v.current_ratio_fy??null, der:v.debt_to_equity_fy??null, sumber:em.sumber||'emiten.json'}));
+    return [];
+  })(),
+  emitenMsg: '',
+};
+
+function hitungDomain(b, p){
+  const rev0 = b.pendapatan || 0, bahan0 = b.hpp_bahan || 0, upah0 = b.hpp_upah || 0;
+  const ovh0 = b.hpp_overhead || 0, depHpp0 = b.hpp_penyusutan || 0;
+  const jual0 = b.beban_penjualan || 0, umum0 = b.beban_umum_adm || 0, depOp0 = b.beban_penyusutan_usaha || 0;
+  const bunga0 = b.beban_bunga || 0, lain0 = b.pendapatan_beban_lain || 0, etr = b.tarif_pajak ?? 0.22;
+  const hpp0 = b.hpp || (bahan0 + upah0 + ovh0 + depHpp0);
+  const opex0 = b.beban_usaha || (jual0 + umum0 + depOp0);
+
+  const revHarga = rev0 * (1 + (p.harga + p.diskon)/100);
+  const rev1 = revHarga * (1 + p.vol/100);
+  const bahan1 = bahan0 * (1 + p.vol/100) * (1 + p.bahan/100);
+  const upah1 = upah0 * (1 + (p.vol*0.4)/100) * (1 + p.upah/100);
+  const ovh1 = ovh0 * (1 + (p.overhead + p.bbm*0.30)/100);
+  const hpp1 = bahan1 + upah1 + ovh1 + depHpp0;
+  const gk1 = rev1 - hpp1;
+  const jual1 = jual0 * (1 + (p.vol*0.35)/100) * (1 + (p.bbm*0.40)/100);
+  const umum1 = umum0 * (1 + p.umum/100);
+  const opex1 = jual1 + umum1 + depOp0;
+  const bunga1 = bunga0 * (1 + p.bunga/100);
+  const ebit1 = gk1 - opex1;
+  const ebt1 = ebit1 + lain0 - bunga1;
+  const pajak1 = ebt1 > 0 ? ebt1 * etr : 0;
+  const ni1 = ebt1 - pajak1;
+  const dNi = ni1 - (b.laba_bersih || 0);
+  const gm1 = rev1 ? (gk1 / rev1 * 100) : null;
+  const nm1 = rev1 ? (ni1 / rev1 * 100) : null;
+  const totBiaya0 = hpp0 + opex0 + bunga0;
+  const totBiaya1 = hpp1 + opex1 + bunga1;
+
+  // Jembatan per domain (setelah pajak efektif proporsional)
+  const fTax = 1 - (ebt1 > 0 ? etr : 0);
+  const effHarga = (rev0 * ((p.harga + p.diskon)/100)) * fTax;
+  const effVol = ((revHarga - bahan0 - upah0*0.4 - jual0*0.35) * (p.vol/100)) * fTax;
+  const effBahan = (-bahan0 * (1 + p.vol/100) * (p.bahan/100)) * fTax;
+  const effUpah = (-upah0 * (1 + (p.vol*0.4)/100) * (p.upah/100)) * fTax;
+  const effOpsBbm = (-(ovh1 - ovh0) - (jual1 - jual0*(1+(p.vol*0.35)/100))) * fTax;
+  const effUmum = (-(umum1 - umum0)) * fTax;
+  const effBunga = (-(bunga1 - bunga0)) * fTax;
+  const beDrop = rev0 > 0 ? Math.max(0, (b.ebit || 0) / rev0 * 100) : 0;
+
+  const posRows = [
+    ['Sales & Harga (Pendapatan Neto)', rev0, rev1, true],
+    ['Domain Bahan Baku (HPP Bahan)', bahan0, bahan1, false],
+    ['Domain SDM / Upah Langsung', upah0, upah1, false],
+    ['Domain Operasional & Energi Pabrik', ovh0 + depHpp0, ovh1 + depHpp0, false],
+    ['Domain Sales, Distribusi & BBM Kirim', jual0, jual1, false],
+    ['Domain Umum & Administrasi Kantor', umum0 + depOp0, umum1 + depOp0, false],
+    ['Domain Keuangan / Beban Bunga', bunga0, bunga1, false],
+  ];
+  return {rev1, hpp1, gk1, opex1, bunga1, ebit1, ni1, dNi, gm1, nm1, totBiaya0, totBiaya1, effHarga, effVol, effBahan, effUpah, effOpsBbm, effUmum, effBunga, beDrop, posRows};
+}
+
+function hitungUsd(b, kursBase, kursScen, impPct, eksPct, opexUsdPct, utangUsdPct, passPct){
+  const dPct = kursBase > 0 ? (kursScen - kursBase) / kursBase : 0;
+  const rev0 = b.pendapatan || 0, hpp0 = b.hpp || 0, opex0 = b.beban_usaha || 0;
+  const bunga0 = b.beban_bunga || 0, lain0 = b.pendapatan_beban_lain || 0, utang0 = b.utang_bank || 0;
+  const etr = b.tarif_pajak ?? 0.22;
+  const dRevEks = rev0 * (eksPct/100) * dPct;
+  const dHppImp = hpp0 * (impPct/100) * dPct;
+  const dOpexUsd = opex0 * (opexUsdPct/100) * dPct;
+  const dRevPass = dHppImp > 0 ? dHppImp * (passPct/100) : 0;
+  const dBungaUsd = bunga0 * (utangUsdPct/100) * dPct;
+  const dTranslasiUtang = utang0 * (utangUsdPct/100) * dPct;
+  const rev1 = rev0 + dRevEks + dRevPass;
+  const hpp1 = hpp0 + dHppImp;
+  const gk1 = rev1 - hpp1;
+  const opex1 = opex0 + dOpexUsd;
+  const ebit1 = gk1 - opex1;
+  const ebt1 = ebit1 + lain0 - (bunga0 + dBungaUsd);
+  const pajak1 = ebt1 > 0 ? ebt1 * etr : 0;
+  const ni1 = ebt1 - pajak1;
+  const dNi = ni1 - (b.laba_bersih || 0);
+  const gm0 = rev0 ? (b.laba_kotor / rev0 * 100) : 0;
+  const gm1 = rev1 ? (gk1 / rev1 * 100) : 0;
+  const dGm = gm1 - gm0;
+  const netBiayaUsd = (dHppImp + dOpexUsd) - dRevEks;
+  const offsetPricePct = (rev0 > 0 && netBiayaUsd > 0) ? (netBiayaUsd / rev0 * 100) : 0;
+  const st = (ni1 < 0 || dGm <= -3) ? 'kritis' : ((dNi < 0 && Math.abs(dNi) > Math.abs(b.laba_bersih||1)*0.15) || dGm <= -1 ? 'waspada' : 'aman');
+  return {dPct: dPct*100, rev1, hpp1, gk1, gm1, dGm, ebit1, ni1, dNi, dRevEks, dHppImp, dOpexUsd, dRevPass, dBungaUsd, dTranslasiUtang, offsetPricePct, st};
+}
+
+function updateDomainList(){
+  const out = $('#dom-sken-out'); if (!out) return;
+  const dm = domData();
+  const list = (dm.skenario || []).filter(s => SIM.domFilter === 'semua' || s.kode_domain === SIM.domFilter);
+  const rows = list.map((s, idx) => {
+    const origIdx = (dm.skenario || []).indexOf(s);
+    return `<tr>
+      <td><b>${esc(s.domain)}</b></td>
+      <td><b>${esc(s.skenario)}</b><div class="small muted">${esc(s.asumsi)}</div></td>
+      <td class="small">${esc(s.pos_terdampak)}</td>
+      <td class="n">${esc(s.dampak_biaya_teks)}</td>
+      <td class="n ${s.dampak_laba>=0?'good':'bad'}"><b>${esc(s.dampak_laba_teks)}</b><div class="small">${esc(s.dampak_laba_pct_teks)}</div></td>
+      <td class="n">${esc(s.laba_baru_teks)}<div class="small muted">NM ${fmtId(s.margin_bersih_baru_pct,1)}%</div></td>
+      <td>${pill(s.status)}</td>
+      <td class="noprint"><button type="button" class="btn small" data-apply-sken="${origIdx}" style="padding:3px 9px">Uji di Simulator</button></td>
+    </tr>`;
+  });
+  out.innerHTML = tbl(['Domain','Skenario Bisnis','Pos Terdampak','Dampak Biaya','Dampak Laba','Laba Baru','Status','Aksi'], rows, [3,4,5]);
+}
+
+function updateSimHarga(){
+  const out = $('#sim-harga-out'); if (!out) return;
+  const b = simBase();
+  const h = hitungDomain(b, SIM);
+  const pctNi = b.laba_bersih ? (h.dNi / Math.abs(b.laba_bersih) * 100) : null;
+  const wfItems = [
+    {label:'Laba basis', v:b.laba_bersih, teks:fmtUangJt(b.laba_bersih), total:true},
+    {label:'Harga/Disk', v:h.effHarga, teks:fmtUangJt(h.effHarga,true)},
+    {label:'Vol Sales', v:h.effVol, teks:fmtUangJt(h.effVol,true)},
+    {label:'Bahan', v:h.effBahan, teks:fmtUangJt(h.effBahan,true)},
+    {label:'SDM/Upah', v:h.effUpah, teks:fmtUangJt(h.effUpah,true)},
+    {label:'Ops & BBM', v:h.effOpsBbm, teks:fmtUangJt(h.effOpsBbm,true)},
+    {label:'Umum/Bunga', v:h.effUmum + h.effBunga, teks:fmtUangJt(h.effUmum + h.effBunga,true)},
+    {label:'Proyeksi', v:h.ni1, teks:fmtUangJt(h.ni1), total:true},
+  ];
+  const posHtmlRows = h.posRows.map(([nm, v0, v1, isRev])=>{
+    const d = v1 - v0;
+    const dp = v0 > 0 ? (d / v0 * 100) : null;
+    const baik = Math.abs(d) < 0.01 ? null : (isRev ? d > 0 : d < 0);
+    return `<tr class="${isRev?'b':''}"><td>${esc(nm)}</td><td class="n">${esc(fmtUangJt(v0))}</td><td class="n"><b>${esc(fmtUangJt(v1))}</b></td><td class="n ${cls(baik)}">${esc(fmtUangJt(d,true))}</td><td class="n ${cls(baik)}">${dp!=null?(dp>0?'+':'')+fmtId(dp,1)+'%':'-'}</td></tr>`;
+  });
+  const hSteps = [-5, -2, 0, 2, 5], cSteps = [-5, -2, 0, 5, 10];
+  const matRows = hSteps.map(dh => {
+    const cells = cSteps.map(dc => {
+      const m = hitungDomain(b, {...SIM, harga:dh, bahan:dc});
+      const clsC = m.ni1 <= 0 ? 'hm-bad' : (m.ni1 >= b.laba_bersih ? 'hm-ok' : 'hm-warn');
+      return `<td class="n ${clsC}">${esc(fmtUangJt(m.ni1))}<div class="small" style="font-weight:400;opacity:.85">GM ${fmtId(m.gm1,1)}%</div></td>`;
+    }).join('');
+    return `<tr><td><b>Harga ${dh>0?'+':''}${dh}%</b></td>${cells}</tr>`;
+  });
+  out.innerHTML = `
+    <div class="mini-cards">
+      <div class="mcard"><div class="ml">Pendapatan Proyeksi (${esc(P().short)})</div><div class="mv">${esc(fmtUangJt(h.rev1))}</div><div class="ms">Basis: ${esc(fmtUangJt(b.pendapatan))}</div></div>
+      <div class="mcard"><div class="ml">Total Biaya Lintas Domain</div><div class="mv">${esc(fmtUangJt(h.totBiaya1))}</div><div class="ms">Selisih ${esc(fmtUangJt(h.totBiaya1 - h.totBiaya0, true))}</div></div>
+      <div class="mcard"><div class="ml">Laba Bersih Proyeksi</div><div class="mv ${h.dNi>=0?'good':'bad'}">${esc(fmtUangJt(h.ni1))}</div><div class="ms">Selisih ${esc(fmtUangJt(h.dNi,true))}${pctNi!=null?' ('+(pctNi>=0?'+':'')+fmtId(pctNi,1)+'%)':''}</div></div>
+      <div class="mcard"><div class="ml">Margin &amp; Batas Turun Harga</div><div class="mv">${fmtId(h.gm1,1)}% / ${fmtId(h.nm1,1)}%</div><div class="ms">GM / NM | Impas turun harga ${fmtId(h.beDrop,1)}%</div></div>
+    </div>
+    <div class="viz" style="margin-bottom:12px"><div class="cap">Jembatan Dampak Laba Bersih per Pos Domain (Basis → Proyeksi)</div><div class="sub">Tarif pajak efektif ${fmtId((b.tarif_pajak||0.22)*100,1)}% | Basis periode ${esc(P().short)}</div>${waterfall(wfItems)}</div>
+    <div class="viz" style="margin-bottom:12px"><div class="cap">Rincian Dampak Biaya &amp; Pendapatan per Pos Domain</div>
+      ${tbl(['Pos Domain','Basis ('+P().short+')','Proyeksi Skenario','Selisih Rp','Perubahan'], posHtmlRows, [1,2,3,4])}
+    </div>
+    <div class="viz"><div class="cap">Matriks Sensitivitas 2D: Harga Jual vs Perubahan Harga Bahan Baku</div><div class="sub">Menampilkan Laba Bersih &amp; Margin Kotor (GM%) pada skenario volume ${SIM.vol>=0?'+':''}${SIM.vol}%, BBM ${SIM.bbm>=0?'+':''}${SIM.bbm}%, upah ${SIM.upah>=0?'+':''}${SIM.upah}%</div>
+    ${tbl(['Harga \\ Bahan'].concat(cSteps.map(c=>'Bahan '+(c>0?'+':'')+c+'%')), matRows, [1,2,3,4,5])}</div>`;
+}
+
+function updateSimUsd(){
+  const out = $('#sim-usd-out'); if (!out) return;
+  const b = simBase();
+  const u = hitungUsd(b, SIM.kursBase, SIM.kursScen, SIM.imporPct, SIM.eksporPct, SIM.opexUsdPct, SIM.utangUsdPct, SIM.passthroughPct);
+  const kursPts = [-10, -5, 0, 5, 10, 15, 20].map(p => Math.round(SIM.kursBase*(1+p/100)/100)*100);
+  const kurvaNi = kursPts.map(k => hitungUsd(b, SIM.kursBase, k, SIM.imporPct, SIM.eksporPct, SIM.opexUsdPct, SIM.utangUsdPct, SIM.passthroughPct).ni1);
+  const skenRows = [-5, 0, 5, 10, 15, 20].map(p => {
+    const k = Math.round(SIM.kursBase*(1+p/100));
+    const r = hitungUsd(b, SIM.kursBase, k, SIM.imporPct, SIM.eksporPct, SIM.opexUsdPct, SIM.utangUsdPct, SIM.passthroughPct);
+    return `<tr class="${p===0?'b':''}"><td>${p===0?'Basis (0%)':(p>0?'Melemah +'+p+'%':'Menguat '+p+'%')}</td><td class="n">Rp${k.toLocaleString('id-ID')}</td><td class="n">${esc(fmtUangJt(r.gk1))}</td><td class="n">${fmtId(r.gm1,1)}%</td><td class="n">${esc(fmtUangJt(r.ni1))}</td><td class="n ${r.dNi>=0?'good':'bad'}">${esc(fmtUangJt(r.dNi,true))}</td><td>${pill(r.st)}</td></tr>`;
+  });
+  out.innerHTML = `
+    <div class="mini-cards">
+      <div class="mcard"><div class="ml">Skenario Kurs (${u.dPct>=0?'+':''}${fmtId(u.dPct,1)}%)</div><div class="mv">Rp${Math.round(SIM.kursScen).toLocaleString('id-ID')}</div><div class="ms">Basis: Rp${Math.round(SIM.kursBase).toLocaleString('id-ID')} ${pill(u.st)}</div></div>
+      <div class="mcard"><div class="ml">Dampak Neto Laba Bersih</div><div class="mv ${u.dNi>=0?'good':'bad'}">${esc(fmtUangJt(u.dNi,true))}</div><div class="ms">Laba proyeksi: ${esc(fmtUangJt(u.ni1))} (GM ${u.dGm>=0?'+':''}${fmtId(u.dGm,1)} pp)</div></div>
+      <div class="mcard"><div class="ml">Impor vs Ekspor (Natural Hedge)</div><div class="mv">${esc(fmtUangJt(u.dRevEks - u.dHppImp, true))}</div><div class="ms">HPP impor ${esc(fmtUangJt(-u.dHppImp,true))} | Ekspor ${esc(fmtUangJt(u.dRevEks,true))}</div></div>
+      <div class="mcard"><div class="ml">Offset Harga Jual / Utang Valas</div><div class="mv">+${fmtId(u.offsetPricePct,1)}%</div><div class="ms">Kenaikan harga utk jaga laba${u.dTranslasiUtang?' | Translasi utang '+esc(fmtUangJt(u.dTranslasiUtang,true)):''}</div></div>
+    </div>
+    <div class="viz" style="margin-bottom:12px"><div class="cap">Kurva Sensitivitas Laba Bersih terhadap Kurs USD/IDR</div><div class="sub">Menunjukkan titik impas laba bersih saat Rupiah melemah hingga +20%</div>
+      ${line(kursPts.map(k=>'Rp'+(k/1000).toFixed(1)+'rb'), [{data:kurvaNi, color:C.brand}], {ref:0, refLabel:'Impas (Rp0)', aria:'sensitivitas kurs USD'})}
+    </div>
+    <div class="viz"><div class="cap">Tabel Skenario Kurs USD Multi-Titik (${esc(P().short)})</div>
+      ${tbl(['Skenario IDR/USD','Kurs','Laba Kotor','Margin Kotor','Laba Bersih','Selisih Laba','Status'], skenRows, [1,2,3,4,5])}
+    </div>`;
+}
+
+function tabSimulasi(){
+  const b = simBase();
+  const dm = domData();
+  const domColors = {bahan:'#2f5d8a', upah:'#1e8e5a', operasional:'#e07a1f', sales:'#6d28d9', umum:'#475569', keuangan:'#c8372d'};
+  const domBar = (dm.struktur || []).filter(r=>r.nilai>0);
+  const totDom = domBar.reduce((a,r)=>a+r.nilai, 0) || 1;
+  const domStack = domBar.length ? `<div class="health"><div class="bar">${domBar.map(r=>`<i title="${esc(r.domain)}: ${esc(r.nilai_teks)} (${r.porsi_biaya_pct}%)" style="width:${r.nilai/totDom*100}%;background:${domColors[r.kode]||C.gray}"></i>`).join('')}</div></div>${legend(domBar.map(r=>[`${r.domain}: ${r.nilai_teks} (${r.porsi_rev_pct}% omzet)`, domColors[r.kode]||C.gray]))}` : '';
+  const domRows = (dm.struktur || []).map(r=>`<tr><td><b>${esc(r.domain)}</b></td><td>${esc(r.nama)}</td><td class="n"><b>${esc(r.nilai_teks)}</b></td><td class="n">${esc(r.yoy_teks)}</td><td class="n">${esc(r.chg_teks)}</td><td class="n">${fmtId(r.porsi_rev_pct,1)}%</td><td>${pill(r.status)}</td><td class="small">${esc(r.keterangan)}</td></tr>`);
+  const domFilters = [['semua','Semua Domain'],['sales','Sales & Harga'],['bahan','Bahan Baku'],['upah','SDM / Upah'],['operasional','Operasional & BBM'],['umum','Umum & Adm'],['keuangan','Keuangan / Bunga']];
+
+  return `<h2>Analisa Biaya per Pos Domain, Sensitivitas Harga &amp; Kurs USD</h2>
+    <p class="lead">Membedah struktur biaya dan skenario guncangan per domain usaha (<b>Sales, Bahan Baku, SDM/Upah, Operasional &amp; BBM, Umum/Adm, Bunga</b>) serta sensitivitas kurs USD pada basis <b>${esc(P().short)}</b>.</p>
+
+    <h3>1. Peta Struktur Biaya per Pos Domain (${esc(P().short)})</h3>
+    <div class="card" style="margin-bottom:14px">
+      ${domStack}
+      <div style="margin-top:12px">${tbl(['Domain','Pos Biaya','Aktual','Tahun Lalu','YoY','% Omzet','Status','Pemicu Operasional'], domRows, [2,3,4,5])}</div>
+    </div>
+
+    <h3>2. Matriks Skenario Bisnis per Pos Domain (Penurunan/Kenaikan Sales, BBM Mahal, Naik Harga, Bahan &amp; UMP)</h3>
+    <div class="card" style="margin-bottom:18px">
+      <div class="presets noprint" style="margin-top:0">${domFilters.map(([k,lbl])=>`<button type="button" data-domfilter="${k}" style="${SIM.domFilter===k?'background:var(--brand);color:#fff;border-color:var(--brand)':''}">${esc(lbl)}</button>`).join('')}</div>
+      <div id="dom-sken-out"></div>
+    </div>
+
+    <h3>3. Simulator Interaktif Multi-Domain (Gabungkan Skenario Sales, Harga, Bahan, Upah, BBM &amp; Biaya Kantor)</h3>
+    <div class="sim-grid">
+      <div class="card">
+        <div class="presets">
+          <button type="button" data-hpreset="0,0,0,0,0,0,0,0,0">Reset (Basis)</button>
+          <button type="button" data-hpreset="0,-15,0,0,0,0,0,0,0">Penurunan Sales -15%</button>
+          <button type="button" data-hpreset="0,15,0,0,0,0,0,0,0">Kenaikan Sales +15%</button>
+          <button type="button" data-hpreset="5,0,0,0,0,0,0,0,0">Harga Aku Naikkan +5%</button>
+          <button type="button" data-hpreset="0,0,0,0,0,25,0,0,0">BBM Mahal +25%</button>
+          <button type="button" data-hpreset="5,-3,0,8,0,25,0,0,0">BBM +25% &amp; Bahan +8%, Naik Harga +5%</button>
+        </div>
+        <div class="small muted" style="font-weight:700;margin-top:8px">DOMAIN SALES &amp; HARGA</div>
+        <div class="sim-ctrl"><div class="top-row"><span>Harga Jual Aku Naikkan / Turunkan</span><b id="lbl-sh">${SIM.harga>=0?'+':''}${SIM.harga}%</b></div><input id="sl-sh" type="range" min="-15" max="15" step="0.5" value="${SIM.harga}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Penurunan / Kenaikan Volume Sales</span><b id="lbl-sv">${SIM.vol>=0?'+':''}${SIM.vol}%</b></div><input id="sl-sv" type="range" min="-30" max="30" step="1" value="${SIM.vol}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Potong Diskon &amp; Retur (% omzet)</span><b id="lbl-sd">${SIM.diskon>=0?'+':''}${SIM.diskon}%</b></div><input id="sl-sd" type="range" min="-5" max="5" step="0.5" value="${SIM.diskon}"></div>
+        <div class="small muted" style="font-weight:700;margin-top:10px;border-top:1px solid var(--line);padding-top:8px">DOMAIN BAHAN BAKU &amp; SDM</div>
+        <div class="sim-ctrl"><div class="top-row"><span>Harga Bahan Baku / Pembelian</span><b id="lbl-sbh">${SIM.bahan>=0?'+':''}${SIM.bahan}%</b></div><input id="sl-sbh" type="range" min="-15" max="25" step="1" value="${SIM.bahan}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Upah Langsung / Kenaikan UMP</span><b id="lbl-sup">${SIM.upah>=0?'+':''}${SIM.upah}%</b></div><input id="sl-sup" type="range" min="-10" max="25" step="1" value="${SIM.upah}"></div>
+        <div class="small muted" style="font-weight:700;margin-top:10px;border-top:1px solid var(--line);padding-top:8px">DOMAIN OPERASIONAL, BBM, UMUM &amp; BUNGA</div>
+        <div class="sim-ctrl"><div class="top-row"><span>BBM Mahal &amp; Ongkos Kirim / Distribusi</span><b id="lbl-sbbm">${SIM.bbm>=0?'+':''}${SIM.bbm}%</b></div><input id="sl-sbbm" type="range" min="-15" max="40" step="5" value="${SIM.bbm}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Overhead Pabrik, Listrik &amp; Perawatan</span><b id="lbl-sovh">${SIM.overhead>=0?'+':''}${SIM.overhead}%</b></div><input id="sl-sovh" type="range" min="-15" max="30" step="1" value="${SIM.overhead}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Beban Umum &amp; Administrasi Kantor</span><b id="lbl-sum">${SIM.umum>=0?'+':''}${SIM.umum}%</b></div><input id="sl-sum" type="range" min="-20" max="20" step="1" value="${SIM.umum}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Beban Bunga Bank / Kredit</span><b id="lbl-sbg">${SIM.bunga>=0?'+':''}${SIM.bunga}%</b></div><input id="sl-sbg" type="range" min="-25" max="40" step="5" value="${SIM.bunga}"></div>
+        <p class="small muted" style="margin-top:10px">Basis ${esc(P().short)}: Pendapatan ${esc(fmtUangJt(b.pendapatan))} | Bahan ${esc(fmtUangJt(b.hpp_bahan))} | Jual/Dist ${esc(fmtUangJt(b.beban_penjualan))}.</p>
+      </div>
+      <div id="sim-harga-out"></div>
+    </div>
+
+    <h3 style="margin-top:26px">4. Sensitivitas terhadap Kurs USD (IDR/USD)</h3>
+    <div class="sim-grid">
+      <div class="card">
+        <div class="presets">
+          <button type="button" data-upreset="0">Basis</button>
+          <button type="button" data-upreset="5">Melemah +5%</button>
+          <button type="button" data-upreset="10">Melemah +10%</button>
+          <button type="button" data-upreset="15">Ekstrem +15%</button>
+          <button type="button" data-upreset="-5">Menguat -5%</button>
+        </div>
+        <div class="frow">
+          <div><label class="flbl">Kurs Basis (Rp/USD)</label><input class="inp" id="in-ubase" type="number" step="100" value="${Math.round(SIM.kursBase)}"></div>
+          <div><label class="flbl">Kurs Skenario (Rp/USD)</label><input class="inp" id="in-uscen" type="number" step="100" value="${Math.round(SIM.kursScen)}"></div>
+        </div>
+        <div class="sim-ctrl"><div class="top-row"><span>Geser Kurs Skenario</span><b id="lbl-uk">Rp${Math.round(SIM.kursScen).toLocaleString('id-ID')}</b></div><input id="sl-uk" type="range" min="13500" max="20500" step="100" value="${Math.round(SIM.kursScen)}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Porsi HPP / Bahan Impor (USD)</span><b id="lbl-uimp">${SIM.imporPct}%</b></div><input id="sl-uimp" type="range" min="0" max="100" step="5" value="${SIM.imporPct}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Porsi Pendapatan Ekspor (USD)</span><b id="lbl-ueks">${SIM.eksporPct}%</b></div><input id="sl-ueks" type="range" min="0" max="100" step="5" value="${SIM.eksporPct}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Porsi Beban Usaha dalam USD</span><b id="lbl-uopx">${SIM.opexUsdPct}%</b></div><input id="sl-uopx" type="range" min="0" max="50" step="5" value="${SIM.opexUsdPct}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Porsi Utang Bank dalam USD</span><b id="lbl-uutg">${SIM.utangUsdPct}%</b></div><input id="sl-uutg" type="range" min="0" max="100" step="5" value="${SIM.utangUsdPct}"></div>
+        <div class="sim-ctrl"><div class="top-row"><span>Pass-through ke Harga Jual</span><b id="lbl-upass">${SIM.passthroughPct}%</b></div><input id="sl-upass" type="range" min="0" max="100" step="10" value="${SIM.passthroughPct}"></div>
+        <p class="small muted">Sesuaikan persentase eksposur impor, ekspor, dan utang valas sesuai struktur bisnis perusahaan Anda.</p>
+      </div>
+      <div id="sim-usd-out"></div>
+    </div>`;
+}
+
+function cariBenchLokal(kodeInd, kodeWil, skala){
+  if (SIM.sdmCustomBench && (!kodeInd || SIM.sdmCustomBench.kode_industri === kodeInd)) return SIM.sdmCustomBench;
+  const rows = (DM.benchmark || []).filter(r => r.kode_industri === kodeInd);
+  if (!rows.length) return null;
+  const base = rows.find(r => r.kode_wilayah === kodeWil) || rows.find(r => r.kode_wilayah === 'nasional') || rows[0];
+  const wil = (DM.wilayah || []).find(w => w.kode_wilayah === kodeWil) || {nama_wilayah:'Nasional', faktor_indeks:1.0};
+  const asal = (DM.wilayah || []).find(w => w.kode_wilayah === base.kode_wilayah) || {faktor_indeks:1.0};
+  const fWil = (wil.faktor_indeks || 1.0) / (asal.faktor_indeks || 1.0);
+  const fSk = ({kecil:0.85, menengah:1.0, besar:1.2}[skala] || 1.0) / ({kecil:0.85, menengah:1.0, besar:1.2}[base.skala_usaha] || 1.0);
+  const fTot = fWil * fSk;
+  return {
+    ...base,
+    nama_wilayah_diterapkan: wil.nama_wilayah,
+    faktor_penyesuaian_wilayah: fWil,
+    gaji_per_karyawan_bulan_min_jt_adj: base.gaji_per_karyawan_bulan_min_jt!=null ? +(base.gaji_per_karyawan_bulan_min_jt*fTot).toFixed(2) : null,
+    gaji_per_karyawan_bulan_median_jt_adj: base.gaji_per_karyawan_bulan_median_jt!=null ? +(base.gaji_per_karyawan_bulan_median_jt*fTot).toFixed(2) : null,
+    gaji_per_karyawan_bulan_max_jt_adj: base.gaji_per_karyawan_bulan_max_jt!=null ? +(base.gaji_per_karyawan_bulan_max_jt*fTot).toFixed(2) : null,
+  };
+}
+
+function barCompareSvg(pairs){
+  const valid = pairs.filter(p => p.a!=null && p.b!=null);
+  if (!valid.length) return '';
+  const W=680, rowH=44, H=valid.length*rowH+26, L=175, R=90;
+  const maxV = Math.max(...valid.flatMap(p=>[Math.abs(p.a), Math.abs(p.b)]), 1);
+  const bw = v => Math.max(3, Math.abs(v)/maxV*(W-L-R));
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="perbandingan perusahaan vs pembanding">`;
+  valid.forEach((p,i)=>{
+    const y = 14 + i*rowH;
+    s += `<text x="${L-8}" y="${y+16}" font-size="12" text-anchor="end" fill="#374151">${esc(p.lbl)}</text>`;
+    s += `<rect x="${L}" y="${y}" width="${bw(p.a)}" height="12" rx="3" fill="${C.brand}"/><text x="${L+bw(p.a)+6}" y="${y+10}" font-size="11" font-weight="600" fill="${C.brand}">${esc(p.fmt(p.a))}</text>`;
+    s += `<rect x="${L}" y="${y+15}" width="${bw(p.b)}" height="12" rx="3" fill="${C.accent}"/><text x="${L+bw(p.b)+6}" y="${y+25}" font-size="11" fill="${C.sub}">${esc(p.fmt(p.b))}</text>`;
+  });
+  return s + '</svg>' + legend([['Perusahaan Anda', C.brand], ['Median Pembanding', C.accent]]);
+}
+
+function updateSdmOut(){
+  const out = $('#sdm-out'); if (!out) return;
+  const b = simBase();
+  const fAnn = b.faktor_tahunan || 1;
+  const pendAnn = (b.pendapatan || 0) * fAnn;
+  const gkAnn = (b.laba_kotor || 0) * fAnn;
+  const niAnn = (b.laba_bersih || 0) * fAnn;
+  const opexAnn = (b.beban_usaha || 0) * fAnn;
+  const nk = Number(SIM.sdmKaryawan || 0);
+  const nl = Number(SIM.sdmKaryawanLalu || 0);
+  const gajiThn = SIM.sdmBiayaTahunan !== '' && SIM.sdmBiayaTahunan != null ? Number(SIM.sdmBiayaTahunan) : null;
+  const bench = cariBenchLokal(SIM.sdmIndustri, SIM.sdmWilayah, SIM.sdmSkala);
+
+  const revEmp = nk>0 ? pendAnn/nk : null;
+  const niEmp = nk>0 ? niAnn/nk : null;
+  const gajiEmpBln = (gajiThn!=null && nk>0) ? (gajiThn/12/nk) : null;
+  const porsiPend = (gajiThn!=null && pendAnn>0) ? (gajiThn/pendAnn*100) : null;
+  const porsiGk = (gajiThn!=null && gkAnn>0) ? (gajiThn/gkAnn*100) : null;
+  const revEmpLalu = (nl>0 && b.pendapatan_yoy!=null) ? (b.pendapatan_yoy*fAnn/nl) : null;
+
+  const evalRng = (v, lo, med, hi) => {
+    if (v==null || med==null) return ['info','Perlu data'];
+    if (hi!=null && v>hi) return ['kritis','Kritis (di atas batas atas)'];
+    if (lo!=null && v<lo) return ['waspada','Perlu perhatian (di bawah batas bawah)'];
+    if (v > med*1.1) return ['waspada','Di atas median'];
+    return ['aman','Dalam rentang wajar'];
+  };
+  const stPorsi = bench ? evalRng(porsiPend, bench.porsi_gaji_pendapatan_min, bench.porsi_gaji_pendapatan_median, bench.porsi_gaji_pendapatan_max) : ['info','Perlu data'];
+  const stGaji = bench ? evalRng(gajiEmpBln, bench.gaji_per_karyawan_bulan_min_jt_adj, bench.gaji_per_karyawan_bulan_median_jt_adj, bench.gaji_per_karyawan_bulan_max_jt_adj) : ['info','Perlu data'];
+  const gapThn = (gajiThn!=null && bench && bench.porsi_gaji_pendapatan_median!=null) ? (gajiThn - pendAnn*bench.porsi_gaji_pendapatan_median/100) : null;
+
+  const rows = [
+    ['Pendapatan / karyawan / tahun', fmtUangJt(revEmp), bench?fmtUangJt(bench.pendapatan_per_karyawan_tahun_median_jt):'PERLU DATA', revEmpLalu!=null?fmtUangJt(revEmpLalu):'-', (revEmp!=null && bench && bench.pendapatan_per_karyawan_tahun_median_jt)?pill(revEmp>=bench.pendapatan_per_karyawan_tahun_median_jt*0.9?'aman':'waspada'):pill('info')],
+    ['Laba bersih / karyawan / tahun', fmtUangJt(niEmp), '-', '-', pill(niEmp!=null&&niEmp>0?'aman':'waspada', niEmp!=null&&niEmp>0?'Positif':'Perlu cek')],
+    ['Beban usaha / karyawan / tahun', fmtUangJt(nk>0?opexAnn/nk:null), '-', '-', pill('netral','Konteks')],
+    ['Biaya gaji / karyawan / bulan', fmtUangJt(gajiEmpBln), bench?`${fmtUangJt(bench.gaji_per_karyawan_bulan_min_jt_adj)} - ${fmtUangJt(bench.gaji_per_karyawan_bulan_median_jt_adj)} - ${fmtUangJt(bench.gaji_per_karyawan_bulan_max_jt_adj)}`:'PERLU DATA', '-', pill(stGaji[0], stGaji[1])],
+    ['Porsi biaya gaji / pendapatan (%)', porsiPend!=null?fmtId(porsiPend,1)+'%':'PERLU DATA', bench&&bench.porsi_gaji_pendapatan_median!=null?`${fmtId(bench.porsi_gaji_pendapatan_min,1)}% - ${fmtId(bench.porsi_gaji_pendapatan_median,1)}% - ${fmtId(bench.porsi_gaji_pendapatan_max,1)}%`:'PERLU DATA', '-', pill(stPorsi[0], stPorsi[1])],
+    ['Porsi biaya gaji / laba kotor (%)', porsiGk!=null?fmtId(porsiGk,1)+'%':'PERLU DATA', bench&&bench.porsi_gaji_laba_kotor_median!=null?`Median ${fmtId(bench.porsi_gaji_laba_kotor_median,1)}%`:'PERLU DATA', '-', pill('netral','Konteks')],
+  ].map(r=>`<tr><td>${esc(r[0])}</td><td class="n"><b>${esc(r[1])}</b></td><td class="n">${esc(r[2])}</td><td class="n">${esc(r[3])}</td><td>${r[4]}</td></tr>`);
+
+  const chart = bench ? barCompareSvg([
+    {lbl:'Gaji / Pendapatan (%)', a:porsiPend, b:bench.porsi_gaji_pendapatan_median, fmt:v=>fmtId(v,1)+'%'},
+    {lbl:'Gaji / Org / Bulan', a:gajiEmpBln, b:bench.gaji_per_karyawan_bulan_median_jt_adj, fmt:v=>fmtUangJt(v)},
+    {lbl:'Pendapatan / Org / Thn', a:revEmp, b:bench.pendapatan_per_karyawan_tahun_median_jt, fmt:v=>fmtUangJt(v)},
+  ]) : '';
+
+  out.innerHTML = `
+    <div class="mini-cards">
+      <div class="mcard"><div class="ml">Pendapatan / Karyawan (disetahunkan)</div><div class="mv">${esc(fmtUangJt(revEmp))}</div><div class="ms">${nk||'-'} karyawan | basis ${esc(P().short)}</div></div>
+      <div class="mcard"><div class="ml">Biaya Gaji / Karyawan / Bulan</div><div class="mv">${esc(fmtUangJt(gajiEmpBln))}</div><div class="ms">Median ${esc(bench?bench.nama_wilayah_diterapkan:'-')}: ${esc(bench?fmtUangJt(bench.gaji_per_karyawan_bulan_median_jt_adj):'PERLU DATA')}</div></div>
+      <div class="mcard"><div class="ml">Porsi Gaji / Pendapatan</div><div class="mv">${porsiPend!=null?fmtId(porsiPend,1)+'%':'PERLU DATA'}</div><div class="ms">Median industri: ${bench&&bench.porsi_gaji_pendapatan_median!=null?fmtId(bench.porsi_gaji_pendapatan_median,1)+'%':'PERLU DATA'}</div></div>
+      <div class="mcard"><div class="ml">Selisih Biaya Gaji vs Median</div><div class="mv ${gapThn!=null?(gapThn<=0?'good':'bad'):''}">${gapThn!=null?esc(fmtUangJt(gapThn,true)):'PERLU DATA'}</div><div class="ms">${gapThn!=null?(gapThn>0?'Lebih tinggi per tahun':'Lebih hemat per tahun'):'Isi total biaya gaji tahunan'}</div></div>
+    </div>
+    ${bench?`<div class="explain" style="margin-bottom:12px"><b>Acuan Datamart:</b> ${esc(bench.nama_industri||SIM.sdmIndustri)} (${esc(bench.nama_wilayah_diterapkan||'Nasional')}) | Sumber: ${esc(bench.sumber||'-')}. ${b.hpp_upah>0?'Upah langsung (HPP) tercatat '+esc(fmtUangJt(b.hpp_upah*fAnn))+'/thn.':''}</div>`:'<div class="needbox" style="margin-bottom:12px"><b>? Perlu data industri.</b> Gunakan tombol <b>Cek Datamart / API Fallback</b> atau unggah <code>benchmark-gaji.json</code>.</div>'}
+    ${SIM.sdmApiMsg?`<div class="small muted" style="margin-bottom:8px">${esc(SIM.sdmApiMsg)}</div>`:''}
+    ${chart?`<div class="viz" style="margin-bottom:12px"><div class="cap">Perbandingan SDM &amp; Gaji: Perusahaan vs Median Industri</div>${chart}</div>`:''}
+    ${tbl(['Indikator SDM & Biaya Gaji','Aktual Perusahaan','Acuan Industri Sejenis','Tahun Lalu','Status'], rows, [1,2,3])}`;
+}
+
+function medianArr(arr){
+  const v = arr.filter(x => x!=null && !isNaN(x)).map(Number).sort((a,b)=>a-b);
+  if (!v.length) return null;
+  const m = Math.floor(v.length/2);
+  return v.length%2 ? v[m] : (v[m-1]+v[m])/2;
+}
+
+function updateEmitenOut(){
+  const out = $('#emiten-out'); if (!out) return;
+  const r = simBase().rasio || {};
+  const peers = SIM.emitenRows || [];
+  const med = {
+    gm: medianArr(peers.map(p=>p.gm)),
+    om: medianArr(peers.map(p=>p.om)),
+    nm: medianArr(peers.map(p=>p.nm)),
+    roe: medianArr(peers.map(p=>p.roe)),
+    cr: medianArr(peers.map(p=>p.cr)),
+    der: medianArr(peers.map(p=>p.der)),
+  };
+  const cmp = [
+    ['Margin kotor (%)', r.gm, med.gm, '%', true],
+    ['Margin operasi (%)', r.om, med.om, '%', true],
+    ['Margin bersih (%)', r.nm, med.nm, '%', true],
+    ['Imbal hasil modal / ROE (%)', r.roe, med.roe, '%', true],
+    ['Rasio lancar (x)', r.cr, med.cr, 'x', true],
+    ['Rasio utang / DER (x)', r.der, med.der, 'x', false],
+  ];
+  const cmpRows = cmp.map(([lbl, u, m, sat, hi])=>{
+    const d = (u!=null && m!=null) ? (u - m) : null;
+    const baik = d==null ? null : (hi ? d >= 0 : d <= 0);
+    const f = x => x==null ? 'PERLU DATA' : (sat==='%' ? fmtId(x,1)+'%' : fmtId(x,2)+'x');
+    const st = d==null ? pill('info') : pill(baik?'aman':'waspada', baik?'Di atas/lebih baik':'Di bawah median');
+    return `<tr><td>${esc(lbl)}</td><td class="n"><b>${esc(f(u))}</b></td><td class="n">${esc(f(m))}</td><td class="n ${cls(baik)}">${d==null?'-':(d>0?'+':'')+(sat==='%'?fmtId(d,1)+' pp':fmtId(d,2)+'x')}</td><td>${st}</td></tr>`;
+  });
+  const chart = peers.length ? barCompareSvg([
+    {lbl:'Margin Kotor (%)', a:r.gm, b:med.gm, fmt:v=>fmtId(v,1)+'%'},
+    {lbl:'Margin Operasi (%)', a:r.om, b:med.om, fmt:v=>fmtId(v,1)+'%'},
+    {lbl:'Margin Bersih (%)', a:r.nm, b:med.nm, fmt:v=>fmtId(v,1)+'%'},
+    {lbl:'ROE (%)', a:r.roe, b:med.roe, fmt:v=>fmtId(v,1)+'%'},
+  ]) : '';
+  const peerTbl = peers.length ? tbl(
+    ['Kode','Nama Emiten','Margin Kotor','Margin Operasi','Margin Bersih','ROE','Rasio Lancar','DER','Aksi'],
+    peers.map((p,idx)=>`<tr><td><b>${esc(p.kode)}</b></td><td>${esc(p.nama)}</td><td class="n">${p.gm!=null?fmtId(p.gm,1)+'%':'-'}</td><td class="n">${p.om!=null?fmtId(p.om,1)+'%':'-'}</td><td class="n">${p.nm!=null?fmtId(p.nm,1)+'%':'-'}</td><td class="n">${p.roe!=null?fmtId(p.roe,1)+'%':'-'}</td><td class="n">${p.cr!=null?fmtId(p.cr,2)+'x':'-'}</td><td class="n">${p.der!=null?fmtId(p.der,2)+'x':'-'}</td><td class="noprint"><button type="button" class="btn small" data-del-peer="${idx}" style="padding:2px 8px">Hapus</button></td></tr>`),
+    [2,3,4,5,6,7]
+  ) : `<div class="needbox"><b>? Belum ada emiten Tbk pembanding yang dimuat.</b><br>Anda bisa: (1) unggah <code>pembanding.json</code> / <code>emiten.json</code>, (2) klik <b>Tarik Emiten IDX</b> (saat dibuka via Portal Web), atau (3) tambah kode emiten Tbk langsung di panel kiri.<br><span class="muted">CLI: <code>python skills/data-emiten/scripts/ambil_emiten.py ambil UNVR ICBP MYOR --out emiten.json</code></span></div>`;
+
+  out.innerHTML = `
+    ${SIM.emitenMsg?`<div class="explain" style="margin-bottom:10px">${esc(SIM.emitenMsg)}</div>`:''}
+    ${chart?`<div class="viz" style="margin-bottom:12px"><div class="cap">Perusahaan Anda vs Median ${peers.length} Emiten Tbk</div>${chart}</div>`:''}
+    <div style="margin-bottom:12px">${tbl(['Indikator Perbandingan','Perusahaan Anda ('+P().short+')','Median Emiten Tbk','Selisih','Posisi'], cmpRows, [1,2,3])}</div>
+    <h4 style="margin:12px 0 6px;font-size:14.5px">Daftar Emiten Pembanding (${peers.length} perusahaan Tbk)</h4>
+    ${peerTbl}
+    <p class="small muted" style="margin-top:8px">Catatan: Emiten Tbk berskala besar dan publik; gunakan sebagai konteks bukan target kaku. Data TradingView bersifat tidak resmi, verifikasi angka penting ke idx.co.id.</p>`;
+}
+
+function tabSdmEmiten(){
+  const indOpts = (DM.industri || []).map(i=>`<option value="${esc(i.kode_industri)}" ${i.kode_industri===SIM.sdmIndustri?'selected':''}>${esc(i.nama_industri)}</option>`).join('');
+  const wilOpts = (DM.wilayah || []).map(w=>`<option value="${esc(w.kode_wilayah)}" ${w.kode_wilayah===SIM.sdmWilayah?'selected':''}>${esc(w.nama_wilayah)} (${w.faktor_indeks}x)</option>`).join('');
+  return `<h2>Efisiensi SDM, Benchmark Biaya Gaji, &amp; Perbandingan Emiten Tbk</h2>
+    <p class="lead">Kelola pembanding SDM/gaji industri (terhubung katalog Datamart &amp; API Fallback) serta perbandingan rasio perusahaan terhadap emiten Tbk sejenis secara interaktif.</p>
+    <h3>1. Efisiensi SDM &amp; Benchmark Biaya Gaji Industri Sejenis</h3>
+    <div class="sim-grid">
+      <div class="card">
+        <div style="margin-bottom:8px"><label class="flbl">Industri Sejenis (Datamart)</label><select class="sel" id="sdm-ind">${indOpts}<option value="__kustom__">-- Industri Lain / Cari via API --</option></select></div>
+        <div class="frow">
+          <div><label class="flbl">Wilayah (Indeks UMP)</label><select class="sel" id="sdm-wil">${wilOpts}</select></div>
+          <div><label class="flbl">Skala Usaha</label><select class="sel" id="sdm-skl"><option value="kecil" ${SIM.sdmSkala==='kecil'?'selected':''}>Kecil</option><option value="menengah" ${SIM.sdmSkala==='menengah'?'selected':''}>Menengah</option><option value="besar" ${SIM.sdmSkala==='besar'?'selected':''}>Besar</option></select></div>
+        </div>
+        <div class="frow">
+          <div><label class="flbl">Karyawan Periode Kini</label><input class="inp" id="sdm-nk" type="number" min="1" value="${esc(SIM.sdmKaryawan)}"></div>
+          <div><label class="flbl">Karyawan Tahun Lalu</label><input class="inp" id="sdm-nl" type="number" min="0" placeholder="opsional" value="${esc(SIM.sdmKaryawanLalu)}"></div>
+        </div>
+        <div style="margin-bottom:8px"><label class="flbl">Total Biaya Gaji / SDM Tahunan (${SB.samaran?'unit samaran':'Juta Rp'})</label><input class="inp" id="sdm-gaji" type="number" step="0.1" placeholder="mis. 9600 (= Rp9,6 M/thn)" value="${esc(SIM.sdmBiayaTahunan)}"></div>
+        <div style="margin-bottom:8px"><label class="flbl">Nama Industri Kustom / Endpoint API Fallback (opsional)</label><input class="inp" id="sdm-api-ind" placeholder="mis. klinik gigi / panel surya"></div>
+        <div style="margin-bottom:8px"><input class="inp" id="sdm-api-url" placeholder="URL API kustom (kosong = pakai /api/datamart/gaji Portal)" value="${esc(SIM.sdmApiUrl)}"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="btn btn-brand" id="btn-sdm-api">Cek Datamart / API Fallback</button>
+          <label class="btn" style="display:inline-block">Muat JSON SDM/Gaji<input type="file" id="in-sdm-json" accept=".json" hidden></label>
+        </div>
+      </div>
+      <div id="sdm-out"></div>
+    </div>
+
+    <h3 style="margin-top:26px">2. Perbandingan Emiten Sejenis (Perusahaan Tbk IDX)</h3>
+    <div class="sim-grid">
+      <div class="card">
+        <div style="margin-bottom:10px">
+          <label class="flbl">Muat dari Berkas Hasil Skill data-emiten</label>
+          <label class="btn btn-brand" style="display:inline-block">Unggah pembanding.json / emiten.json<input type="file" id="in-em-json" accept=".json" hidden></label>
+        </div>
+        <div style="margin-bottom:10px;padding-top:8px;border-top:1px solid var(--line)">
+          <label class="flbl">Atau Tarik Langsung dari Portal Web (Kode IDX, pisah spasi/koma)</label>
+          <div style="display:flex;gap:6px"><input class="inp" id="em-fetch-kode" placeholder="mis. UNVR ICBP MYOR"><button type="button" class="btn" id="btn-em-fetch">Tarik</button></div>
+        </div>
+        <div style="padding-top:8px;border-top:1px solid var(--line)">
+          <label class="flbl">Atau Tambah Emiten Pembanding Manual</label>
+          <div class="frow">
+            <input class="inp" id="em-m-kode" placeholder="Kode (mis. ICBP)">
+            <input class="inp" id="em-m-nama" placeholder="Nama perusahaan">
+          </div>
+          <div class="frow">
+            <input class="inp" id="em-m-gm" type="number" step="0.1" placeholder="Margin Kotor %">
+            <input class="inp" id="em-m-om" type="number" step="0.1" placeholder="Margin Operasi %">
+          </div>
+          <div class="frow">
+            <input class="inp" id="em-m-nm" type="number" step="0.1" placeholder="Margin Bersih %">
+            <input class="inp" id="em-m-roe" type="number" step="0.1" placeholder="ROE %">
+          </div>
+          <div class="frow">
+            <input class="inp" id="em-m-cr" type="number" step="0.01" placeholder="Rasio Lancar (x)">
+            <input class="inp" id="em-m-der" type="number" step="0.01" placeholder="DER (x)">
+          </div>
+          <button type="button" class="btn" id="btn-em-add">+ Tambah ke Tabel Pembanding</button>
+        </div>
+      </div>
+      <div id="emiten-out"></div>
+    </div>`;
+}
+
+function bindInteractive(){
+  const bindRng = (id, key, lbl, fmtFn, cb) => {
+    const el = $(id); if (!el) return;
+    el.oninput = () => { SIM[key] = Number(el.value); const l=$(lbl); if(l) l.textContent = fmtFn(SIM[key]); cb(); };
+  };
+  bindRng('#sl-sh','harga','#lbl-sh',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-sv','vol','#lbl-sv',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-sd','diskon','#lbl-sd',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-sbh','bahan','#lbl-sbh',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-sup','upah','#lbl-sup',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-sbbm','bbm','#lbl-sbbm',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-sovh','overhead','#lbl-sovh',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-sum','umum','#lbl-sum',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-sbg','bunga','#lbl-sbg',v=>(v>=0?'+':'')+v+'%', updateSimHarga);
+  bindRng('#sl-uk','kursScen','#lbl-uk',v=>'Rp'+Math.round(v).toLocaleString('id-ID'), ()=>{ const i=$('#in-uscen'); if(i) i.value=Math.round(SIM.kursScen); updateSimUsd(); });
+  bindRng('#sl-uimp','imporPct','#lbl-uimp',v=>v+'%', updateSimUsd);
+  bindRng('#sl-ueks','eksporPct','#lbl-ueks',v=>v+'%', updateSimUsd);
+  bindRng('#sl-uopx','opexUsdPct','#lbl-uopx',v=>v+'%', updateSimUsd);
+  bindRng('#sl-uutg','utangUsdPct','#lbl-uutg',v=>v+'%', updateSimUsd);
+  bindRng('#sl-upass','passthroughPct','#lbl-upass',v=>v+'%', updateSimUsd);
+  const ub = $('#in-ubase'); if (ub) ub.oninput = ()=>{ const v=Number(ub.value); if(v>0){ SIM.kursBase=v; updateSimUsd(); } };
+  const us = $('#in-uscen'); if (us) us.oninput = ()=>{ const v=Number(us.value); if(v>0){ SIM.kursScen=v; const sl=$('#sl-uk'); if(sl) sl.value=v; const lb=$('#lbl-uk'); if(lb) lb.textContent='Rp'+Math.round(v).toLocaleString('id-ID'); updateSimUsd(); } };
+  updateDomainList();
+  updateSimHarga();
+  updateSimUsd();
+
+  const onChg = (id, fn) => { const el=$(id); if(el) el.oninput = el.onchange = fn; };
+  onChg('#sdm-ind', e=>{ SIM.sdmIndustri=e.target.value; SIM.sdmCustomBench=null; updateSdmOut(); });
+  onChg('#sdm-wil', e=>{ SIM.sdmWilayah=e.target.value; updateSdmOut(); });
+  onChg('#sdm-skl', e=>{ SIM.sdmSkala=e.target.value; updateSdmOut(); });
+  onChg('#sdm-nk', e=>{ SIM.sdmKaryawan=e.target.value; updateSdmOut(); });
+  onChg('#sdm-nl', e=>{ SIM.sdmKaryawanLalu=e.target.value; updateSdmOut(); });
+  onChg('#sdm-gaji', e=>{ SIM.sdmBiayaTahunan=e.target.value; updateSdmOut(); });
+  onChg('#sdm-api-url', e=>{ SIM.sdmApiUrl=e.target.value; });
+  const btnApi = $('#btn-sdm-api');
+  if (btnApi) btnApi.onclick = async ()=>{
+    const qInd = ($('#sdm-api-ind')&&$('#sdm-api-ind').value.trim()) || SIM.sdmIndustri;
+    const customUrl = ($('#sdm-api-url')&&$('#sdm-api-url').value.trim()) || '';
+    SIM.sdmApiMsg = 'Menghubungi Datamart / API fallback...'; updateSdmOut();
+    try {
+      const target = customUrl
+        ? customUrl + (customUrl.includes('?')?'&':'?') + 'industri='+encodeURIComponent(qInd)+'&wilayah='+encodeURIComponent(SIM.sdmWilayah)+'&skala_usaha='+encodeURIComponent(SIM.sdmSkala)
+        : '/api/datamart/gaji?industri='+encodeURIComponent(qInd)+'&wilayah='+encodeURIComponent(SIM.sdmWilayah)+'&skala='+encodeURIComponent(SIM.sdmSkala)+'&fallback_api=1';
+      const resp = await fetch(target);
+      const data = await resp.json();
+      const bn = data.benchmark || data.data || (data.porsi_gaji_pendapatan_median!=null?data:null);
+      if (bn){
+        SIM.sdmCustomBench = bn;
+        SIM.sdmApiMsg = 'Berhasil memuat acuan dari ' + (data.sumber_pencarian || customUrl || 'API') + ': ' + (bn.nama_industri || qInd) + '.';
+      } else {
+        SIM.sdmApiMsg = data.pesan || 'Tidak ditemukan data cocok di API. Tambahkan lewat datamart_gaji.py impor atau Portal Tab 6.';
+      }
+    } catch(err){
+      SIM.sdmApiMsg = 'API tidak terjangkau dari mode file lokal ('+err.message+'). Jalankan Portal Web (python tools/portal_peserta.py) atau muat benchmark-gaji.json.';
+    }
+    updateSdmOut();
+  };
+  const fSdm = $('#in-sdm-json');
+  if (fSdm) fSdm.onchange = e=>{
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    const rd = new FileReader();
+    rd.onload = ()=>{
+      try {
+        const j = JSON.parse(rd.result);
+        if (j.sdm && j.sdm.total_kini) SIM.sdmKaryawan = j.sdm.total_kini;
+        if (j.sdm && j.sdm.total_lalu) SIM.sdmKaryawanLalu = j.sdm.total_lalu;
+        if (j.produktivitas && j.produktivitas.total_biaya_sdm_juta!=null) SIM.sdmBiayaTahunan = j.produktivitas.total_biaya_sdm_juta;
+        if (j.gaji_perusahaan){
+          if (j.gaji_perusahaan.total_karyawan) SIM.sdmKaryawan = j.gaji_perusahaan.total_karyawan;
+          if (j.gaji_perusahaan.biaya_gaji_tahunan_juta!=null) SIM.sdmBiayaTahunan = j.gaji_perusahaan.biaya_gaji_tahunan_juta;
+        }
+        if (j.pencarian_datamart_api && j.pencarian_datamart_api.benchmark) SIM.sdmCustomBench = j.pencarian_datamart_api.benchmark;
+        SIM.sdmApiMsg = 'Data SDM/Benchmark berhasil dimuat dari ' + file.name + '.';
+        render();
+      } catch(err){ SIM.sdmApiMsg = 'Gagal membaca JSON: ' + err.message; updateSdmOut(); }
+    };
+    rd.readAsText(file);
+  };
+  const fEm = $('#in-em-json');
+  if (fEm) fEm.onchange = e=>{
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    const rd = new FileReader();
+    rd.onload = ()=>{
+      try {
+        const j = JSON.parse(rd.result);
+        const src = j.emiten || j.rows || [];
+        if (Array.isArray(src)) SIM.emitenRows = src.map(x=>({kode:x.kode||x.name||'-', nama:x.nama||x.description||'', gm:x.gm??x.gross_margin_fy??null, om:x.om??x.operating_margin_fy??null, nm:x.nm??x.net_margin_fy??null, roe:x.roe??x.return_on_equity_fy??null, cr:x.cr??x.current_ratio_fy??null, der:x.der??x.debt_to_equity_fy??null}));
+        else if (src && typeof src === 'object') SIM.emitenRows = Object.entries(src).map(([k,v])=>({kode:k, nama:v.description||'', gm:v.gross_margin_fy??null, om:v.operating_margin_fy??null, nm:v.net_margin_fy??null, roe:v.return_on_equity_fy??null, cr:v.current_ratio_fy??null, der:v.debt_to_equity_fy??null}));
+        SIM.emitenMsg = 'Berhasil memuat ' + SIM.emitenRows.length + ' emiten dari ' + file.name + '.';
+        updateEmitenOut();
+      } catch(err){ SIM.emitenMsg = 'Gagal membaca JSON emiten: ' + err.message; updateEmitenOut(); }
+    };
+    rd.readAsText(file);
+  };
+  const btnEmAdd = $('#btn-em-add');
+  if (btnEmAdd) btnEmAdd.onclick = ()=>{
+    const kode = ($('#em-m-kode').value||'').trim().toUpperCase();
+    if (!kode) return;
+    const numOrNull = id => { const s=($(id).value||'').trim(); return s===''?null:Number(s); };
+    SIM.emitenRows.push({kode, nama:($('#em-m-nama').value||'').trim()||kode, gm:numOrNull('#em-m-gm'), om:numOrNull('#em-m-om'), nm:numOrNull('#em-m-nm'), roe:numOrNull('#em-m-roe'), cr:numOrNull('#em-m-cr'), der:numOrNull('#em-m-der')});
+    SIM.emitenMsg = 'Emiten ' + kode + ' ditambahkan ke perbandingan (input manual di browser).';
+    ['#em-m-kode','#em-m-nama','#em-m-gm','#em-m-om','#em-m-nm','#em-m-roe','#em-m-cr','#em-m-der'].forEach(id=>{ const el=$(id); if(el) el.value=''; });
+    updateEmitenOut();
+  };
+  const btnEmFetch = $('#btn-em-fetch');
+  if (btnEmFetch) btnEmFetch.onclick = async ()=>{
+    const kode = ($('#em-fetch-kode').value||'').trim();
+    if (!kode) return;
+    SIM.emitenMsg = 'Menarik data emiten ' + kode + ' via Portal...'; updateEmitenOut();
+    try {
+      const resp = await fetch('/api/emiten', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'bandingkan', kode})});
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Gagal menarik emiten');
+      const list = (data.data && data.data.emiten) || [];
+      SIM.emitenRows = list.map(x=>({kode:x.kode, nama:x.nama||'', gm:x.gm, om:x.om, nm:x.nm, roe:x.roe, cr:x.cr, der:x.der}));
+      SIM.emitenMsg = 'Berhasil menarik ' + SIM.emitenRows.length + ' emiten IDX (TradingView, sumber tidak resmi).';
+    } catch(err){
+      SIM.emitenMsg = 'Penarikan langsung hanya aktif saat dibuka lewat Portal Web ('+err.message+'). Gunakan unggah pembanding.json atau input manual di kiri.';
+    }
+    updateEmitenOut();
+  };
+  updateSdmOut();
+  updateEmitenOut();
+}
+
 function render(){
   $('#nm').textContent = D.meta.perusahaan;
   $('#lb').textContent = D.meta.label_data;
@@ -386,8 +1058,23 @@ function render(){
   $('#app').innerHTML = TABS.map(([id,,fn])=>`<section class="panel ${S.tab===id?'on':''}" id="tab-${id}">${fn()}</section>`).join('');
   document.title = D.meta.perusahaan + ' | ' + P().short;
   const cb = $('#cbPerhatian'); if (cb) cb.onchange = ()=>{ S.perhatian = cb.checked; render(); };
+  bindInteractive();
 }
 document.addEventListener('click', e=>{
+  const df = e.target.closest('[data-domfilter]');
+  if (df){ SIM.domFilter = df.dataset.domfilter; render(); return; }
+  const ask = e.target.closest('[data-apply-sken]');
+  if (ask){
+    const sk = (domData().skenario || [])[Number(ask.dataset.applySken)];
+    if (sk && sk.slider){ Object.assign(SIM, sk.slider); render(); const el=$('#sim-harga-out'); if(el) el.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+    return;
+  }
+  const hp = e.target.closest('[data-hpreset]');
+  if (hp){ const [a,b,c,d,f,g,h,j,k]=hp.dataset.hpreset.split(',').map(Number); SIM.harga=a; SIM.vol=b; SIM.diskon=c; SIM.bahan=d; SIM.upah=f; SIM.bbm=g; SIM.overhead=h; SIM.umum=j; SIM.bunga=k; render(); return; }
+  const up = e.target.closest('[data-upreset]');
+  if (up){ const pct=Number(up.dataset.upreset); SIM.kursScen=Math.round(SIM.kursBase*(1+pct/100)/100)*100; render(); return; }
+  const dp = e.target.closest('[data-del-peer]');
+  if (dp){ SIM.emitenRows.splice(Number(dp.dataset.delPeer), 1); updateEmitenOut(); return; }
   const t=e.target.closest('[data-tab]'); if(t){ S.tab=t.dataset.tab; render(); window.scrollTo({top:0}); return; }
   const p=e.target.closest('[data-p]'); if(p){ S.p=p.dataset.p; if(S.p==='ytd'&&S.c==='prev') S.c='yoy'; render(); return; }
   const c=e.target.closest('[data-c]'); if(c&&!c.disabled){ S.c=c.dataset.c; render(); return; }

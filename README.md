@@ -20,6 +20,7 @@ yang perlu dijawab tim.
 | [`uji-ketahanan-kas`](skills/uji-ketahanan-kas/SKILL.md) | **Stress test kas**: skenario penjualan turun, bahan naik, piutang molor, pemasok, bunga, gabungan; bulan kas di bawah minimum, plafon kredit, kovenan DSCR/ICR, uji balik | data bulanan (Excel) + skenario (opsional) |
 | [`kondisi-ekonomi-daerah`](skills/kondisi-ekonomi-daerah/SKILL.md) | **Forecast risiko ekonomi daerah**: PDRB, inflasi, UMP/UMK, suku bunga, kurs (World Bank API / CSV daerah / opsional BPS) → paparan ke keuangan perusahaan & skenario stress test kas | data daerah (CSV/JSON) / makro + `rasio.json`/`laporan.json` |
 | [`efisiensi-sdm-departemen`](skills/efisiensi-sdm-departemen/SKILL.md) | **Rp per karyawan & KPI budgeting departemen**: menanyakan struktur organisasi & jumlah karyawan → produktivitas/beban Rp per orang & rekomendasi KPI serta arah budgeting tiap departemen | struktur organisasi & headcount (CSV/CLI) + `rasio.json`/`laporan.json` |
+| [`benchmark-gaji-industri`](skills/benchmark-gaji-industri/SKILL.md) | **Benchmark biaya gaji industri sejenis (Datamart + Fallback API)**: membandingkan porsi gaji/pendapatan, gaji/laba kotor, gaji/karyawan (indeks wilayah/UMP), & per departemen dari Datamart SQLite, dengan fallback API eksternal otomatis saat tidak ada data cocok | industri + wilayah + biaya gaji/SDM (CSV/CLI) + `rasio.json`/`laporan.json` |
 | [`bedah-modal-kerja`](skills/bedah-modal-kerja/SKILL.md) | **Aging piutang, stok mati, & simulasi kas cair**: membedah tunggakan per pelanggan, risiko konsentrasi Top 5, klasifikasi stok ABC & umur `>120 hari`, serta simulasi Rp kas cair | CSV/Excel aging piutang & umur stok + opsional `rasio.json`/`laporan.json` |
 | [`profitabilitas-produk-pelanggan`](skills/profitabilitas-produk-pelanggan/SKILL.md) | **Pareto 80/20 & kebocoran margin**: *price waterfall* bruto ke laba kotor, matriks 4 kuadran produk/pelanggan, kebocoran diskon/retur, & simulasi naik harga vs potong diskon | CSV/Excel penjualan & HPP |
 | [`cek-risiko-pajak-sp2dk`](skills/cek-risiko-pajak-sp2dk/SKILL.md) | **Pra-audit risiko pajak & SP2DK**: menghitung ETR vs 22%, CTTOR, uji batas DER 4:1 (PMK 169/2015), margin sektor, serta ekualisasi omzet LK vs SPT PPN | `rasio.json`/`laporan.json` + opsional omzet SPT PPN |
@@ -97,6 +98,18 @@ python skills/tampilan-direksi/scripts/preferensi.py --jawaban 1A,2C,3C,4B --out
 python skills/baca-laporan-keuangan/scripts/hitung_rasio.py lk.json --out-json rasio.json --preferensi preferensi.json
 python skills/baca-laporan-keuangan/scripts/visualisasi.py rasio.json --out visual.html --mode keduanya
 ```
+
+## Benchmark Biaya Gaji Industri (Datamart SQLite + Fallback API)
+
+Gunakan Datamart lokal (`datamart/gaji_industri.db`) untuk menyimpan dan membandingkan struktur biaya gaji terhadap industri sejenis. Jika industri belum ditemukan kecocokannya di datamart, skrip otomatis memanggil fallback API (`--api-url` / `SALARY_API_URL`, opsional BPS WebAPI, atau proksi emiten IDX) dan menyimpan hasil valid ke datamart:
+
+```
+python skills/benchmark-gaji-industri/scripts/datamart_gaji.py init
+python skills/benchmark-gaji-industri/scripts/datamart_gaji.py impor skills/benchmark-gaji-industri/templates/template-datamart-gaji.csv
+python skills/benchmark-gaji-industri/scripts/analisa_gaji_industri.py --industri "manufaktur garmen" --wilayah "Jawa Barat" --rasio hasil/rasio.json --karyawan 120 --biaya-gaji-tahunan 9600 --out-md hasil/benchmark-gaji.md --out-json hasil/benchmark-gaji.json
+```
+
+Portal Web (`python tools/portal_peserta.py`) juga menyediakan REST API: `GET/POST /api/datamart/gaji`, `DELETE /api/datamart/gaji/<id>`, `POST /api/datamart/gaji/sinkron-api`, dan `POST /api/benchmark-gaji`.
 
 ## Data emiten IDX (TradingView)
 

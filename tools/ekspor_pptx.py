@@ -581,6 +581,27 @@ def susun_pptx(
         if rows_rk:
             tambah_tabel(s_rk, 0.55, 1.45, 12.23, 3.0, ["Skenario RKAP", "Target Pendapatan", "Laba Kotor", "Laba Bersih", "Arus Kas Operasi"], rows_rk, [2.1, 2.7, 2.5, 2.5, 2.43])
 
+    # --- SLIDE BENCHMARK BIAYA GAJI INDUSTRI ---
+    if bahan.get("benchmark_gaji"):
+        bg = bahan["benchmark_gaji"]
+        an = bg.get("analisis") or {}
+        pc = bg.get("pencarian_datamart_api") or {}
+        bn = pc.get("benchmark") or {}
+        s_bg = prs.slides.add_slide(blank)
+        tambah_header(
+            s_bg,
+            f"Benchmark Biaya Gaji Industri ({an.get('status_keseluruhan', 'Perlu data')})",
+            f"Acuan: {bn.get('nama_industri', pc.get('query', {}).get('industri', '-'))} | Sumber: {pc.get('sumber_pencarian', 'datamart')}",
+            notes="Bandingkan rasio biaya gaji perusahaan terhadap acuan industri sejenis dari datamart/API.",
+        )
+        rows_bg = []
+        for ind in (an.get("indikator") or [])[:5]:
+            akt_s = f"{ind['aktual']}%" if ind["satuan"] == "%" and ind["aktual"] is not None else (fmt_uang(ind["aktual"], samaran) if ind["aktual"] is not None else "PERLU DATA")
+            med_s = f"{ind['median']}%" if ind["satuan"] == "%" and ind["median"] is not None else (fmt_uang(ind["median"], samaran) if ind["median"] is not None else "PERLU DATA")
+            rows_bg.append([ind["label"], akt_s, med_s, ind.get("status", "-"), ind.get("posisi", "-")])
+        if rows_bg:
+            tambah_tabel(s_bg, 0.55, 1.45, 12.23, 3.6, ["Indikator Biaya Gaji", "Aktual", "Median Industri", "Status", "Posisi"], rows_bg, [3.6, 1.9, 2.0, 1.6, 3.13])
+
     # --- SLIDE TERAKHIR: AGENDA KEPUTUSAN DIREKSI ---
     s_end = prs.slides.add_slide(blank)
     tambah_header(
@@ -636,6 +657,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ekonomi", type=Path, help="risiko-ekonomi.json (analisa_risiko_ekonomi.py)")
     ap.add_argument("--emiten", type=Path, help="pembanding.json (ringkas_emiten.py)")
     ap.add_argument("--sdm", type=Path, help="sdm-budget.json (analisa_sdm_budget.py)")
+    ap.add_argument("--benchmark-gaji", type=Path, help="benchmark-gaji.json (analisa_gaji_industri.py)")
     ap.add_argument("--profitabilitas", type=Path, help="profitabilitas.json (analisa_profitabilitas.py)")
     ap.add_argument("--risiko-pajak", type=Path, help="risiko-pajak.json (cek_risiko_pajak.py)")
     ap.add_argument("--rkap", type=Path, help="rkap.json (susun_rkap.py)")
@@ -660,6 +682,7 @@ def main(argv: list[str] | None = None) -> int:
             "ekonomi": _muat_json(a.ekonomi),
             "emiten": _muat_json(a.emiten),
             "sdm": _muat_json(a.sdm),
+            "benchmark_gaji": _muat_json(a.benchmark_gaji),
             "profitabilitas": _muat_json(a.profitabilitas),
             "risiko_pajak": _muat_json(a.risiko_pajak),
             "rkap": _muat_json(a.rkap),

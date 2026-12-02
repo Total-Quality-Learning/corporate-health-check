@@ -34,7 +34,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 SK = ROOT / "skills"
@@ -100,6 +100,7 @@ TEMPLATES = {
     "template-piutang-aging.csv": SK / "bedah-modal-kerja" / "templates" / "template-piutang-aging.csv",
     "template-stok-umur.csv": SK / "bedah-modal-kerja" / "templates" / "template-stok-umur.csv",
     "template-penjualan-margin.csv": SK / "profitabilitas-produk-pelanggan" / "templates" / "template-penjualan-margin.csv",
+    "template-datamart-gaji.csv": SK / "benchmark-gaji-industri" / "templates" / "template-datamart-gaji.csv",
 }
 
 ALLOWED_DATA_EXTS = (".xlsx", ".xlsm", ".json", ".csv", ".tsv")
@@ -152,6 +153,8 @@ def info_aplikasi() -> dict:
         tpls.append({"nama": "template-stok-umur.csv", "label": "Template Umur Persediaan / Stok (CSV)", "url": "/api/template/template-stok-umur.csv"})
     if TEMPLATES["template-penjualan-margin.csv"].is_file():
         tpls.append({"nama": "template-penjualan-margin.csv", "label": "Template Penjualan & Margin Produk/Pelanggan (CSV)", "url": "/api/template/template-penjualan-margin.csv"})
+    if TEMPLATES["template-datamart-gaji.csv"].is_file():
+        tpls.append({"nama": "template-datamart-gaji.csv", "label": "Template Impor Datamart Benchmark Gaji Industri (CSV)", "url": "/api/template/template-datamart-gaji.csv"})
     return {
         "cases": daftar_case(),
         "pertanyaan_kesiapan": pertanyaan.get("pertanyaan", []),
@@ -161,6 +164,8 @@ def info_aplikasi() -> dict:
             "trial_balance": (ROOT / "tools" / "trial_balance.py").is_file(),
             "ekonomi_daerah": (SK / "kondisi-ekonomi-daerah" / "scripts" / "analisa_risiko_ekonomi.py").is_file(),
             "sdm_budget": (SK / "efisiensi-sdm-departemen" / "scripts" / "analisa_sdm_budget.py").is_file(),
+            "benchmark_gaji": (SK / "benchmark-gaji-industri" / "scripts" / "analisa_gaji_industri.py").is_file(),
+            "datamart_gaji": (SK / "benchmark-gaji-industri" / "scripts" / "datamart_gaji.py").is_file(),
             "modal_kerja": (SK / "bedah-modal-kerja" / "scripts" / "bedah_modal_kerja.py").is_file(),
             "profitabilitas": (SK / "profitabilitas-produk-pelanggan" / "scripts" / "analisa_profitabilitas.py").is_file(),
             "risiko_pajak": (SK / "cek-risiko-pajak-sp2dk" / "scripts" / "cek_risiko_pajak.py").is_file(),
@@ -410,6 +415,33 @@ def ringkas_laporan_md(vm: dict) -> str:
                 f"| {r.get('tahan', '-')} | {str(r.get('status', '-')).upper()} |"
             )
 
+    dom_ytd = (vm.get("domain_biaya") or {}).get("ytd") or {}
+    if dom_ytd.get("struktur"):
+        lines += [
+            "",
+            "## Analisa Biaya per Pos Domain (YTD)",
+            "| Domain | Pos Biaya | Aktual | YoY | % Omzet | Status |",
+            "|---|---|---:|---:|---:|---|",
+        ]
+        for d in dom_ytd["struktur"]:
+            lines.append(
+                f"| {d.get('domain', '-')} | {d.get('nama', '-')} | {d.get('nilai_teks', '-')} "
+                f"| {d.get('chg_teks', '-')} | {d.get('porsi_rev_pct', '-')}% | {str(d.get('status', '-')).upper()} |"
+            )
+    if dom_ytd.get("skenario"):
+        lines += [
+            "",
+            "## Skenario Dampak per Pos Domain (Sales, Harga, Bahan, SDM, Operasional & BBM, Umum, Bunga)",
+            "| Domain | Skenario | Pos Terdampak | Dampak Laba | Laba Baru | Status |",
+            "|---|---|---|---:|---:|---|",
+        ]
+        for sc in dom_ytd["skenario"]:
+            lines.append(
+                f"| {sc.get('domain', '-')} | {sc.get('skenario', '-')} | {sc.get('pos_terdampak', '-')} "
+                f"| {sc.get('dampak_laba_teks', '-')} ({sc.get('dampak_laba_pct_teks', '-')}) "
+                f"| {sc.get('laba_baru_teks', '-')} | {str(sc.get('status', '-')).upper()} |"
+            )
+
     kel = vm.get("kelengkapan") or []
     kosong = [k.get("bagian") for k in kel if not k.get("ada")]
     if kosong:
@@ -466,7 +498,7 @@ def jalankan_laporan_analisa(store: JobStore, payload: dict) -> tuple[int, dict]
 
     out_html = job_dir / "laporan.html"
     out_json = job_dir / "laporan.json"
-    proc = _run_script(
+    cmd_lap: list[Any] = [
         SK / "laporan-analisa/scripts/susun_laporan.py",
         paket_pakai,
         "--out",
@@ -478,7 +510,21 @@ def jalankan_laporan_analisa(store: JobStore, payload: dict) -> tuple[int, dict]
         "--gaya-cerita",
         gaya,
         "--diam",
-    )
+    ]
+    eksternal = payload.get("eksternal") or {}
+    if isinstance(eksternal, dict):
+        for key, flag in (
+            ("emiten", "--emiten"),
+            ("sdm", "--sdm"),
+            ("benchmark_gaji", "--benchmark-gaji"),
+            ("ekonomi", "--ekonomi"),
+        ):
+            ref = eksternal.get(key)
+            if isinstance(ref, dict):
+                p_ref = _ambil_file_job(store, ref.get("job_id"), ref.get("file"))
+                if p_ref:
+                    cmd_lap += [flag, p_ref]
+    proc = _run_script(*cmd_lap)
     if proc.returncode != 0:
         shutil.rmtree(job_dir, ignore_errors=True)
         status = 422 if proc.returncode == 2 else 400
@@ -985,6 +1031,18 @@ def jalankan_sdm_budget(store: JobStore, payload: dict) -> tuple[int, dict]:
                 cmd += ["--departemen", teks_dept]
     if payload.get("gaya") in ("ringkas", "detail", "checklist"):
         cmd += ["--gaya", payload["gaya"]]
+    for param, flag in (
+        ("industri", "--industri"),
+        ("wilayah", "--wilayah"),
+        ("skala", "--skala"),
+        ("api_url", "--api-url"),
+        ("api_key", "--api-key"),
+    ):
+        val = payload.get(param)
+        if val not in (None, ""):
+            cmd += [flag, str(val).strip()]
+    if payload.get("offline"):
+        cmd.append("--offline")
 
     proc = _run_script(*cmd)
     if proc.returncode != 0:
@@ -993,6 +1051,214 @@ def jalankan_sdm_budget(store: JobStore, payload: dict) -> tuple[int, dict]:
 
     files = ["sdm-budget.md", "sdm-budget.json"]
     store.daftarkan(job_id, job_dir, files)
+    return 200, {
+        "ok": True,
+        "job_id": job_id,
+        "files": files,
+        "data": json.loads(out_json.read_text(encoding="utf-8")),
+        "md": out_md.read_text(encoding="utf-8"),
+    }
+
+
+def _impor_modul_datamart():
+    bgi_dir = SK / "benchmark-gaji-industri" / "scripts"
+    if not (bgi_dir / "datamart_gaji.py").is_file():
+        return None
+    if str(bgi_dir) not in sys.path:
+        sys.path.insert(0, str(bgi_dir))
+    import datamart_gaji  # noqa: E402
+    return datamart_gaji
+
+
+def ambil_datamart_gaji(subpath: str, qs: dict[str, list[str]]) -> tuple[int, dict]:
+    """GET /api/datamart/gaji atau /api/datamart/gaji/industri."""
+    dm = _impor_modul_datamart()
+    if dm is None:
+        return 400, {"ok": False, "error": "Skill benchmark-gaji-industri belum tersedia."}
+
+    def q1(k: str, default: str = "") -> str:
+        vals = qs.get(k) or []
+        return vals[0].strip() if vals else default
+
+    if subpath == "industri":
+        ind = dm.daftar_datamart("industri", cari=q1("cari") or None)
+        wil = dm.daftar_datamart("wilayah")
+        return 200, {
+            "ok": True,
+            "ringkasan": ind["ringkasan"],
+            "industri": ind["data"],
+            "wilayah": wil["data"],
+        }
+
+    industri = q1("industri")
+    if industri:
+        fallback = q1("fallback_api", "1").lower() not in ("0", "false", "no")
+        offline = q1("offline", "0").lower() in ("1", "true", "yes")
+        simpan = q1("simpan_api", "1").lower() not in ("0", "false", "no")
+        tahun_raw = q1("tahun")
+        tahun = int(tahun_raw) if tahun_raw.isdigit() else None
+        res = dm.cari_dengan_fallback(
+            industri=industri,
+            wilayah=q1("wilayah", "nasional"),
+            skala_usaha=q1("skala", "menengah"),
+            tahun=tahun,
+            fallback_api=fallback,
+            api_url=q1("api_url") or None,
+            api_key=q1("api_key") or None,
+            bps_key=q1("bps_key") or None,
+            offline=offline,
+            simpan_api=simpan,
+        )
+        return 200, {"ok": True, **res}
+
+    jenis = q1("jenis", "benchmark")
+    if jenis not in ("benchmark", "industri", "wilayah", "log"):
+        jenis = "benchmark"
+    return 200, dm.daftar_datamart(jenis, cari=q1("cari") or None)
+
+
+def simpan_datamart_gaji(store: JobStore, payload: dict) -> tuple[int, dict]:
+    """POST /api/datamart/gaji: simpan 1 baris JSON atau impor massal CSV/Excel/JSON."""
+    dm = _impor_modul_datamart()
+    if dm is None:
+        return 400, {"ok": False, "error": "Skill benchmark-gaji-industri belum tersedia."}
+
+    if payload.get("file_name") and payload.get("file_b64"):
+        job_id, job_dir = store.buat_job()
+        try:
+            src, err = _resolve_input(payload, job_dir, allowed_exts=(".csv", ".tsv", ".json", ".xlsx", ".xlsm"), sample_candidates=())
+            if err or src is None:
+                return err  # type: ignore[return-value]
+            res = dm.impor_berkas(src)
+            return 200, res
+        except Exception as exc:  # noqa: BLE001
+            return 400, {"ok": False, "error": str(exc)}
+        finally:
+            shutil.rmtree(job_dir, ignore_errors=True)
+
+    if isinstance(payload.get("records"), list) and payload["records"]:
+        hasil = []
+        for rec in payload["records"]:
+            if isinstance(rec, dict) and (rec.get("kode_industri") or rec.get("nama_industri") or rec.get("industri")):
+                hasil.append(dm.upsert_benchmark(rec))
+        return 200, {"ok": True, "jumlah_diimpor": len(hasil), "rincian": hasil}
+
+    if not (payload.get("kode_industri") or payload.get("nama_industri") or payload.get("industri")):
+        return 400, {"ok": False, "error": "Sertakan 'nama_industri'/'kode_industri' atau unggah file CSV/Excel/JSON."}
+    try:
+        res = dm.upsert_benchmark(payload)
+        return 200, res
+    except Exception as exc:  # noqa: BLE001
+        return 400, {"ok": False, "error": str(exc)}
+
+
+def hapus_datamart_gaji(record_id_str: str) -> tuple[int, dict]:
+    """DELETE /api/datamart/gaji/<id>."""
+    dm = _impor_modul_datamart()
+    if dm is None:
+        return 400, {"ok": False, "error": "Skill benchmark-gaji-industri belum tersedia."}
+    if not record_id_str.isdigit():
+        return 400, {"ok": False, "error": "ID benchmark harus berupa angka."}
+    res = dm.hapus_benchmark(int(record_id_str))
+    return (200 if res["ok"] else 404), res
+
+
+def sinkron_api_datamart_gaji(store: JobStore, payload: dict) -> tuple[int, dict]:
+    """POST /api/datamart/gaji/sinkron-api: tarik data dari API fallback & opsional simpan ke datamart."""
+    dm = _impor_modul_datamart()
+    if dm is None:
+        return 400, {"ok": False, "error": "Skill benchmark-gaji-industri belum tersedia."}
+    industri = str(payload.get("industri") or "").strip()
+    if not industri:
+        return 400, {"ok": False, "error": "Parameter 'industri' wajib diisi."}
+    res = dm.cari_dengan_fallback(
+        industri=industri,
+        wilayah=str(payload.get("wilayah") or "nasional").strip(),
+        skala_usaha=str(payload.get("skala") or payload.get("skala_usaha") or "menengah").strip(),
+        tahun=int(payload["tahun"]) if str(payload.get("tahun") or "").isdigit() else None,
+        fallback_api=True,
+        paksa_api=bool(payload.get("paksa_api", False)),
+        api_url=str(payload.get("api_url") or "").strip() or None,
+        api_key=str(payload.get("api_key") or "").strip() or None,
+        bps_key=str(payload.get("bps_key") or "").strip() or None,
+        offline=bool(payload.get("offline", False)),
+        simpan_api=bool(payload.get("simpan_api", True)),
+    )
+    return 200, {"ok": True, **res}
+
+
+def jalankan_benchmark_gaji(store: JobStore, payload: dict) -> tuple[int, dict]:
+    """POST /api/benchmark-gaji: jalankan analisis benchmark biaya gaji industri (Datamart + API fallback)."""
+    bgi_script = SK / "benchmark-gaji-industri/scripts/analisa_gaji_industri.py"
+    if not bgi_script.is_file():
+        return 400, {"ok": False, "error": "Skill benchmark-gaji-industri belum tersedia."}
+    industri = str(payload.get("industri") or "").strip()
+    if not industri:
+        return 400, {"ok": False, "error": "Nama atau kode industri wajib diisi."}
+
+    job_id, job_dir = store.buat_job()
+    rasio_path = _ambil_file_job(store, payload.get("rasio_job_id"), payload.get("rasio_file"))
+    if not rasio_path:
+        sample_case = (payload.get("sample_case") or "").strip()
+        if sample_case:
+            src = SAMPLE / sample_case / "lk-tahunan.json"
+            if src.is_file():
+                rasio_path = job_dir / "rasio-sample.json"
+                p_ras = _run_script(SK / "baca-laporan-keuangan/scripts/hitung_rasio.py", src, "--out-json", rasio_path, "--diam")
+                if p_ras.returncode != 0:
+                    shutil.rmtree(job_dir, ignore_errors=True)
+                    return 400, {"ok": False, "error": _pesan_galat(p_ras)}
+
+    out_md = job_dir / "benchmark-gaji.md"
+    out_json = job_dir / "benchmark-gaji.json"
+    cmd: list[Any] = [bgi_script, "--industri", industri, "--out-md", out_md, "--out-json", out_json, "--diam"]
+    if rasio_path:
+        cmd += ["--rasio", rasio_path]
+    if payload.get("file_name") and payload.get("file_b64"):
+        src_sdm, err = _resolve_input(payload, job_dir, allowed_exts=(".csv", ".json"), sample_candidates=())
+        if err or src_sdm is None:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            return err  # type: ignore[return-value]
+        cmd += ["--input", src_sdm]
+
+    for param, flag in (
+        ("wilayah", "--wilayah"),
+        ("skala", "--skala"),
+        ("tahun", "--tahun"),
+        ("karyawan", "--karyawan"),
+        ("biaya_gaji_tahunan", "--biaya-gaji-tahunan"),
+        ("biaya_gaji_bulanan", "--biaya-gaji-bulanan"),
+        ("satuan_gaji", "--satuan-gaji"),
+        ("perusahaan", "--perusahaan"),
+        ("pendapatan_tahunan", "--pendapatan-tahunan"),
+        ("laba_kotor_tahunan", "--laba-kotor-tahunan"),
+        ("api_url", "--api-url"),
+        ("api_key", "--api-key"),
+        ("bps_key", "--bps-key"),
+    ):
+        val = payload.get(param)
+        if val not in (None, ""):
+            cmd += [flag, str(val)]
+
+    if payload.get("offline"):
+        cmd.append("--offline")
+    if payload.get("tanpa_fallback_api"):
+        cmd.append("--tanpa-fallback-api")
+    if payload.get("paksa_api"):
+        cmd.append("--paksa-api")
+    if payload.get("simpan_api") is False:
+        cmd.append("--tanpa-simpan-api")
+    if payload.get("gaya") in ("ringkas", "detail", "checklist"):
+        cmd += ["--gaya", payload["gaya"]]
+
+    proc = _run_script(*cmd)
+    if proc.returncode != 0:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return 400, {"ok": False, "error": _pesan_galat(proc)}
+
+    files = ["benchmark-gaji.md", "benchmark-gaji.json"]
+    asal_asli = bool(store.ambil_meta(str(payload.get("rasio_job_id") or "")).get("sumber_asli_belum_samaran"))
+    store.daftarkan(job_id, job_dir, files, meta={"sumber_asli_belum_samaran": asal_asli})
     return 200, {
         "ok": True,
         "job_id": job_id,
@@ -1264,6 +1530,7 @@ def jalankan_report_kombinasi(store: JobStore, payload: dict) -> tuple[int, dict
         ("emiten", "--emiten"),
         ("ekonomi", "--ekonomi"),
         ("sdm", "--sdm"),
+        ("benchmark_gaji", "--benchmark-gaji"),
         ("uji_kas", "--uji-kas"),
         ("modal_kerja", "--modal-kerja"),
         ("profitabilitas", "--profitabilitas"),
@@ -1324,6 +1591,7 @@ def susun_paket_ai(store: JobStore, payload: dict) -> tuple[int, dict]:
         ("ekonomi", "Risiko Ekonomi Daerah & Makro", ("risiko-ekonomi.md",)),
         ("emiten", "Benchmark Emiten IDX", ("pembanding.md",)),
         ("sdm", "Efisiensi SDM & KPI Budgeting", ("sdm-budget.md",)),
+        ("benchmark_gaji", "Benchmark Biaya Gaji Industri Sejenis", ("benchmark-gaji.md",)),
         ("modal_kerja", "Bedah Modal Kerja (Aging Piutang & Stok Mati)", ("modal-kerja.md",)),
         ("profitabilitas", "Profitabilitas Produk & Pelanggan (Pareto & Waterfall)", ("profitabilitas.md",)),
         ("risiko_pajak", "Pra-Audit Risiko Pajak & SP2DK", ("risiko-pajak.md",)),
@@ -1480,7 +1748,9 @@ def buat_handler(store: JobStore):
 
         def do_GET(self) -> None:  # noqa: N802
             try:
-                path = unquote(self.path.split("?", 1)[0])
+                raw_path, _, raw_qs = self.path.partition("?")
+                path = unquote(raw_path)
+                qs = parse_qs(raw_qs, keep_blank_values=False)
                 if path in ("/", "/index.html"):
                     self._kirim_bytes(200, "text/html; charset=utf-8", HTML_FILE.read_bytes())
                     return
@@ -1489,6 +1759,11 @@ def buat_handler(store: JobStore):
                     return
                 if path == "/api/info":
                     self._kirim_json(200, info_aplikasi())
+                    return
+                if path in ("/api/datamart/gaji", "/api/datamart/gaji/industri"):
+                    sub = "industri" if path.endswith("/industri") else ""
+                    status, body = ambil_datamart_gaji(sub, qs)
+                    self._kirim_json(status, body)
                     return
                 if path.startswith("/api/template/"):
                     nama = path[len("/api/template/"):]
@@ -1545,6 +1820,9 @@ def buat_handler(store: JobStore):
                     "/api/ekonomi-daerah": jalankan_ekonomi_daerah,
                     "/api/emiten": jalankan_emiten,
                     "/api/sdm-budget": jalankan_sdm_budget,
+                    "/api/benchmark-gaji": jalankan_benchmark_gaji,
+                    "/api/datamart/gaji": simpan_datamart_gaji,
+                    "/api/datamart/gaji/sinkron-api": sinkron_api_datamart_gaji,
                     "/api/modal-kerja": jalankan_modal_kerja,
                     "/api/profitabilitas": jalankan_profitabilitas,
                     "/api/risiko-pajak": jalankan_risiko_pajak,
@@ -1558,6 +1836,21 @@ def buat_handler(store: JobStore):
                     return
                 status, body = fn(store, payload)
                 self._kirim_json(status, body)
+            except Exception as exc:  # noqa: BLE001
+                self._kirim_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"ok": False, "kode": "GALAT_INTERNAL", "error": f"Galat internal server: {exc}"},
+                )
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            try:
+                path = unquote(self.path.split("?", 1)[0])
+                if path.startswith("/api/datamart/gaji/"):
+                    rec_id = path[len("/api/datamart/gaji/"):].strip("/")
+                    status, body = hapus_datamart_gaji(rec_id)
+                    self._kirim_json(status, body)
+                    return
+                self._kirim_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Endpoint tidak ditemukan."})
             except Exception as exc:  # noqa: BLE001
                 self._kirim_json(
                     HTTPStatus.INTERNAL_SERVER_ERROR,
