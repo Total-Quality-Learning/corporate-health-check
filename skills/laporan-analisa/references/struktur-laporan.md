@@ -7,7 +7,7 @@
 | Arus kas | Jembatan laba → uang tunai + penjelasan, perkiraan kas 13 minggu, skenario "bagaimana jika", risiko | - |
 | Tren | 4 grafik 22 bulan, pos utama per bulan, DuPont per bulan | - |
 | Laporan keuangan | Perubahan terbesar, laba rugi, posisi keuangan, arus kas vs pembanding | Target: sheet Target |
-| Operasional | Piutang per pelanggan, produk & margin, umur stok, pemasok, kinerja pabrik/gudang, per lini | **Ya** |
+| Operasional | Piutang per pelanggan, produk & margin, HPP per item (untung/rugi), produksi & reject per batch (erosi margin), bahan impor & sensitivitas kurs/harga valas, umur stok, pemasok, kinerja pabrik/gudang, per lini | **Ya** |
 | Rumus & data | sekitar 35 rasio dengan rumus & perhitungan, pemeriksaan data G1-G8, kelengkapan, kamus, metode | - |
 
 Prinsip desain: `prinsip-desain-laporan.md`.

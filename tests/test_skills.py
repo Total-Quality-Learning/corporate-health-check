@@ -261,7 +261,7 @@ class LaporanAnalisa(unittest.TestCase):
         for case in CASES:
             r, vm = self.susun(LENGKAP / case / "Paket-Data-Lengkap.xlsx", f"full-{case}")
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(vm["meta"]["ops_terisi"], 6, case)
+            self.assertGreaterEqual(vm["meta"]["ops_terisi"], 8, case)
             self.assertTrue(all(g["status"] == "Lulus" for g in vm["gerbang"] if g["kode"] != "G7"), case)
             self.assertFalse(any(c["penyebab"].startswith("PERLU DATA") for c in vm["cerita"] if c["sev"] != "aman"), case)
 

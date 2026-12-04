@@ -11,6 +11,8 @@ from __future__ import annotations
 import calendar
 import datetime as _dt
 
+from analisa_hpp import ops_batch, ops_impor, ops_item, penyebab_margin
+
 VERSI = "1.0.0"
 BLN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
 BLN_PANJANG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
@@ -413,11 +415,12 @@ class Analisa:
         hasil.append({"kode": "G7", "nama": "Target / anggaran (RKAP) tersedia",
                       "status": "Lulus" if self.p.get("target") else "PERLU DATA",
                       "catatan": "Sheet Target terisi" if self.p.get("target") else "Pembanding target tidak bisa ditampilkan"})
-        ops = [k for k in ("piutang_pelanggan", "penjualan_produk", "pemasok", "persediaan_rincian", "operasional",
-                           "produksi_lini") if self.p.get(k)]
+        daftar = ("piutang_pelanggan", "penjualan_produk", "pemasok", "persediaan_rincian", "operasional",
+                  "produksi_lini", "pembelian_impor", "penjualan_item", "produksi_batch")
+        ops = [k for k in daftar if self.p.get(k)]
         hasil.append({"kode": "G8", "nama": "Data operasional tersedia",
                       "status": "Lulus" if len(ops) >= 5 else ("Sebagian" if ops else "PERLU DATA"),
-                      "catatan": f"{len(ops)} dari 6 tabel operasional terisi"})
+                      "catatan": f"{len(ops)} dari {len(daftar)} tabel operasional terisi"})
         if tidak_seimbang:
             raise AnalisaError("VALIDASI GAGAL (G1) - neraca tidak seimbang: " + ", ".join(tidak_seimbang[:6])
                                + ". Perbaiki data; laporan tidak disusun.")
@@ -947,10 +950,13 @@ class Analisa:
                     if rr:
                         w = min(rr, key=lambda r: r["dgm_v"])
                         pen_list.append(f"Penurunan terbesar pada {w['nama']} (margin {w['gm']}, {w['dgm']}).")
-                if ops["pemasok"]["ada"]:
+                lanjut = penyebab_margin(self, ops)
+                if lanjut:
+                    pen_list += lanjut
+                elif ops["pemasok"]["ada"]:
                     top = max(ops["pemasok"]["rows"], key=lambda r: r["harga_v"] or 0)
                     pen_list.append(f"Harga beli rata-rata naik {ops['pemasok']['harga_rata']}; tertinggi {top['nama']} ({top['harga']}).")
-                if ops["kpi"]["ada"]:
+                if ops["kpi"]["ada"] and not lanjut:
                     for r in ops["kpi"]["rows"]:
                         if r["status"] in ("kritis", "waspada") and any(s in r["kode"] for s in ("reject", "waste", "scrap", "oee", "potong")):
                             pen_list.append(f"{r['nama']}: {r['ly']} → {r['nilai'][-1]} {r['satuan']} (tahun lalu → kini).")
@@ -962,6 +968,38 @@ class Analisa:
                     ["Hitung margin per produk/order dan tinjau harga jual produk bermargin terendah",
                      "Ukur biaya reject/rework/waste dalam rupiah per proses", "Negosiasikan kontrak harga bahan utama"],
                     "Margin per produk; harga beli per bahan; reject/waste per proses", f.uang(hilang), "margin")
+        # 4b. item dijual di bawah harga modal
+        it = (ops.get("item") or {}).get("ytd") or {}
+        if it.get("ada") and it["jumlah_rugi"]:
+            lk_tot = x["pendapatan"] - x["hpp"]
+            berat = lk_tot > 0 and -it["total_rugi_v"] >= 0.01 * lk_tot
+            r0 = it["rugi"][0]
+            bt = (ops.get("batch") or {}).get("ytd") or {}
+            rb = [r for r in bt.get("rows", []) if r["sku"] == r0["sku"]] if bt.get("ada") else []
+            b_txt = ([f"Di produksi, {rb[0]['nama']} reject {rb[0]['reject']} (standar {rb[0]['reject_std']}, tahun lalu "
+                      f"{rb[0]['reject_ly']}) dan bahan diambil {rb[0]['lebih_bahan']} di atas standar; harga modal aktual "
+                      f"{rb[0]['modal_aktual']} vs standar {rb[0]['modal_std']} per unit."] if rb else [])
+            add("kritis" if berat else "waspada", 18 if berat else 8, f"Profitabilitas | {it['jumlah_rugi']} item rugi",
+                "Ada item yang dijual di bawah harga modal",
+                f"{it['jumlah_rugi']} dari {it['jumlah']} item {P} memiliki harga modal di atas harga jual; rugi kotor {it['total_rugi']}. "
+                f"Terbesar {r0['nama']}: harga jual {r0['harga_jual']} vs harga modal {r0['harga_modal']} per unit (margin {r0['gm']}).",
+                "Harga modal per unit dihitung dari bahan yang diambil, upah & overhead, dan reject di setiap batch produksi."
+                + (f" {b_txt[0]}" if b_txt else ""),
+                [f"Naikkan harga jual {r0['nama']} minimal {r0['naik_impas']} atau hentikan sementara",
+                 "Tetapkan harga jual minimum per item = harga modal + margin target"],
+                "Harga modal per item dari batch produksi; harga jual per pelanggan", it["total_rugi"], "item")
+        # 4c. bahan impor rentan kurs
+        im = (ops.get("impor") or {}).get("ytd") or {}
+        if im.get("ada") and (im.get("porsi_hpp_v") or 0) >= 10:
+            s10 = [s for s in im["skenario"] if s["nama"] == "Kurs melemah 10%"][0]
+            add("waspada", 12, f"Risiko kurs | impor {im['porsi_bahan']} biaya bahan", "Biaya bahan impor rentan kurs dan harga valas",
+                f"Pembelian bahan impor {P} {im['landed']} ({im['porsi_bahan']} dari biaya bahan, {im['porsi_hpp']} dari HPP). "
+                f"Bila kurs melemah 10%, HPP bertambah {s10['tambah_hpp']} dan margin kotor menjadi {s10['gm']} ({s10['dgm']}).",
+                f"Dibanding tahun lalu, kurs menambah biaya {im['efek_kurs']} dan kenaikan harga valas {im['efek_harga']}. "
+                f"Laba usaha habis bila kurs melemah sekitar {im['impas_ebit']}.",
+                ["Lindungi sebagian kebutuhan valas 3-6 bulan (kontrak forward atau beli bertahap)",
+                 "Masukkan klausul penyesuaian kurs di kontrak jual", "Cari substitusi bahan lokal untuk bahan impor terbesar"],
+                "Pembelian impor per bahan; kontrak harga valas; jadwal pembayaran valas", s10["tambah_hpp"].lstrip("+"), "impor")
         # 5. beban usaha / efisiensi
         if y and y["beban_usaha"] and y["pendapatan"]:
             go = (x["beban_usaha"] / y["beban_usaha"] - 1) * 100
@@ -1204,7 +1242,10 @@ class Analisa:
     def rakit(self) -> dict:
         info = self.p.get("info", {})
         ops = {"piutang": self.ops_piutang(), "pemasok": self.ops_pemasok(), "persediaan": self.ops_persediaan(),
-               "kpi": self.ops_kpi(), "lini": self.ops_lini(), "produk": self.ops_produk("ytd")}
+               "kpi": self.ops_kpi(), "lini": self.ops_lini(), "produk": self.ops_produk("ytd"),
+               "impor": {pid: ops_impor(self, pid) for pid in self.periode},
+               "item": {pid: ops_item(self, pid) for pid in self.periode},
+               "batch": {pid: ops_batch(self, pid) for pid in self.periode}}
         cerita = self.cerita(ops)
         kpi, skor, putusan, pos, sel, lamp, jem, produk = {}, {}, {}, {}, {}, {}, {}, {}
         for pid in self.periode:
@@ -1243,6 +1284,9 @@ class Analisa:
             {"bagian": "Umur persediaan per item", "sumber": "Persediaan_Rincian", "ada": ops["persediaan"]["ada"]},
             {"bagian": "KPI operasional bulanan", "sumber": "Operasional", "ada": ops["kpi"]["ada"]},
             {"bagian": "Produksi per lini / gudang", "sumber": "Produksi_Lini", "ada": ops["lini"]["ada"]},
+            {"bagian": "Bahan impor & sensitivitas kurs/harga", "sumber": "Pembelian_Impor", "ada": ops["impor"]["ytd"]["ada"]},
+            {"bagian": "HPP per item: untung atau rugi", "sumber": "Penjualan_Item", "ada": ops["item"]["ytd"]["ada"]},
+            {"bagian": "Produksi per batch, reject & harga modal", "sumber": "Produksi_Batch", "ada": ops["batch"]["ytd"]["ada"]},
         ]
         jml_ops = sum(1 for z in kelengkapan[2:] if z["ada"])
         sat = info.get("satuan", "juta")
@@ -1252,7 +1296,7 @@ class Analisa:
                      "bulan_aktif": lbl(self.d.aktif), "sumber": info.get("sumber", ""),
                      "dibuat": _dt.date.today().strftime("%d-%m-%Y"), "versi": f"susun_laporan / analisa.py v{VERSI}",
                      "tingkat_data": "LK + data operasional" if jml_ops >= 4 else ("LK + sebagian data operasional" if jml_ops else "LK bulanan saja"),
-                     "ops_terisi": jml_ops, "samaran": self.f.samaran,
+                     "ops_terisi": jml_ops, "ops_total": len(kelengkapan) - 2, "samaran": self.f.samaran,
                      "label_data": ("DATA DISAMARKAN" if self.f.samaran else
                                     ("DATA FIKTIF | PELATIHAN" if "FIKTIF" in str(info.get("perusahaan", "")).upper()
                                      else "RAHASIA | INTERNAL DIREKSI"))},
@@ -1342,6 +1386,8 @@ class Analisa:
             "samaran": self.f.samaran,
             "rp": self.f.rp,
             "kurs_usd_default": 16000,
+            "impor_pct_data": {pid: (round(o["porsi_hpp_v"]) if o.get("ada") and o.get("porsi_hpp_v") is not None else None)
+                               for pid, o in ((pid, ops_impor(self, pid)) for pid in self.periode)},
             "periode": out_p,
         }
 
