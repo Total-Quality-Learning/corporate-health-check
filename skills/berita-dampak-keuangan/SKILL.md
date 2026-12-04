@@ -35,14 +35,21 @@ Jika skrip tidak bisa dijalankan, **berhenti**: jangan menulis daftar berita, ju
    ```
    - Tanpa internet: tambah `--offline` dan wajib `--input`.
    - Exit 1: berkas tidak terbaca. Exit 2: tidak ada berita (koneksi gagal dan tanpa `--input`). **Jangan mengganti dengan berita dari ingatan.**
-4. **Sajikan** dari `berita-dampak.md`:
+4. **Tulis hipotesis khusus perusahaan** untuk pemicu berkaitan kuat/sedang, ikuti
+   [references/menulis-hipotesis.md](references/menulis-hipotesis.md), simpan sebagai `rantai.json`, lalu jalankan ulang
+   langkah 3 dengan `--rantai rantai.json`.
+5. **Masukkan ke laporan HTML** bila ada paket data bulanan: jalankan langkah 3 dengan `--bukti laporan.json`, lalu
+   `python ../laporan-analisa/scripts/susun_laporan.py <paket.xlsx> --out laporan.html --berita berita-dampak.json`.
+   Tab **Penyebab luar/dalam** menampilkan kartu pemicu, hipotesis AI berlabel, dan masalah kemungkinan internal.
+6. **Sajikan** dari `berita-dampak.md`:
    - Mulai dengan kalimat putusan dari skrip: berapa masalah punya pemicu eksternal dan berapa kemungkinan internal.
    - Untuk tiap pemicu berkaitan **kuat** atau **sedang**: jelaskan rantai dampaknya (mis. harga gandum naik, HPP naik, margin kotor turun) dan kutip 2 sampai 3 berita dengan sumber, tanggal, dan link. Penjelasan rantai dampak adalah **hipotesis**, tandai demikian.
    - Pemicu **belum terlihat di angka**: sebut sebagai risiko yang perlu dipantau, bukan penyebab.
    - **Masalah kemungkinan internal**: katakan terus terang bahwa tidak ada pemicu luar yang cocok, lalu tawarkan skill red-flag-operasional, bedah-modal-kerja, atau profitabilitas-produk-pelanggan.
    - Jumlah berita, tingkat kaitan, dan pembagian eksternal/internal **tidak boleh diubah**.
-   - Bila ada pemicu makro kuat, tawarkan skill **kondisi-ekonomi-daerah** untuk angka resmi dan **uji-ketahanan-kas** untuk menguji dampaknya ke kas.
-5. Sertakan bagian Asumsi & batasan dari skrip.
+   - Untuk tiap pemicu kuat, sebut **data internal untuk membuktikan** (`cek_internal`) sebagai tugas tim minggu ini, dan **pilihan tindakan** sebagai saran, bukan hasil hitung.
+   - Bila ada pemicu makro kuat, tawarkan skill **kondisi-ekonomi-daerah** untuk angka resmi, **uji-ketahanan-kas** untuk menguji dampaknya ke kas, dan **data-emiten** untuk melihat apakah emiten sejenis juga terdampak.
+7. Sertakan bagian Asumsi & batasan dari skrip.
 
 ## Batasan
 

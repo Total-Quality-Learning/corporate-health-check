@@ -81,6 +81,37 @@ PEMICU = {
     },
 }
 
+# Buku saku per pemicu: rantai dampak bawaan, data internal untuk membuktikan, dan pilihan tindakan.
+BUKU = {
+    "harga_bahan": ("Harga bahan naik, HPP per unit naik, harga jual tertahan kontrak, margin kotor turun; stok pengaman ikut menambah DIO.",
+                    ["Harga beli per bahan 12 bulan terakhir", "Porsi bahan dalam HPP per produk", "Kontrak harga jual & jeda penyesuaian harga"],
+                    ["Kontrak harga/hedging dengan pemasok utama", "Klausul penyesuaian harga jual", "Substitusi bahan atau resep"]),
+    "kurs": ("Rupiah melemah, bahan/komponen impor dan utang valas lebih mahal dalam rupiah, margin dan beban selisih kurs memburuk.",
+             ["Porsi pembelian dalam USD", "Saldo utang valas & jatuh tempo", "Rugi selisih kurs di laba rugi"],
+             ["Natural hedge atau forward", "Pemasok lokal pengganti", "Percepat pelunasan utang valas"]),
+    "suku_bunga": ("Bunga acuan & kredit naik, beban bunga utang mengambang naik, interest coverage turun, plafon makin ketat.",
+                   ["Utang berbunga mengambang vs tetap", "Jadwal repricing & jatuh tempo", "Syarat kovenan DSCR/ICR"],
+                   ["Refinancing ke bunga tetap", "Kurangi utang dengan kas dari modal kerja", "Negosiasi kovenan sebelum dilanggar"]),
+    "upah": ("UMP/UMK naik, upah & tunjangan naik serentak, beban usaha dan HPP tenaga kerja naik lebih cepat dari penjualan.",
+             ["Jumlah karyawan & upah per departemen", "Lembur dan tenaga kontrak", "Output per karyawan"],
+             ["Produktivitas: output per jam kerja", "Tinjau lembur dan struktur shift", "Otomasi proses padat karya"]),
+    "permintaan": ("Daya beli melemah, volume penjualan turun, pelanggan bayar lebih lama (DSO naik) dan stok menumpuk (DIO naik).",
+                   ["Volume per produk/wilayah vs tahun lalu", "Aging piutang per pelanggan", "Umur stok barang jadi"],
+                   ["Fokus pada produk/pelanggan bermargin tinggi", "Perketat kredit pelanggan berisiko", "Kurangi produksi stok lambat laku"]),
+    "inflasi": ("Inflasi umum menaikkan biaya bahan, energi, dan upah sekaligus; bila harga jual tidak ikut naik, margin menyempit.",
+                ["Kenaikan biaya per pos vs kenaikan harga jual", "Frekuensi penyesuaian daftar harga"],
+                ["Jadwal penyesuaian harga berkala", "Program efisiensi biaya non-inti"]),
+    "energi_logistik": ("BBM, listrik, atau tarif angkut naik, biaya produksi dan distribusi per unit naik, margin kotor dan beban penjualan tertekan.",
+                        ["Biaya listrik/BBM per unit produksi", "Ongkos kirim per rute/pelanggan"],
+                        ["Konsolidasi pengiriman & rute", "Efisiensi energi mesin", "Biaya kirim dibebankan untuk order kecil"]),
+    "regulasi_pajak": ("Aturan baru (pajak, cukai, bea masuk, kuota impor) menaikkan biaya atau membatasi pasokan/penjualan.",
+                       ["Pos biaya yang terkena aturan", "Tanggal berlaku & masa transisi", "Posisi SP2DK/pemeriksaan pajak"],
+                       ["Hitung dampak per produk sebelum berlaku", "Konsultasi pajak resmi", "Manfaatkan insentif yang tersedia"]),
+    "persaingan": ("Produk impor murah atau perang harga menekan harga jual dan volume; margin dan pertumbuhan turun bersamaan.",
+                   ["Harga jual vs pesaing per produk", "Kehilangan pelanggan/kanal", "Margin per kanal (termasuk e-commerce)"],
+                   ["Diferensiasi produk/layanan", "Masuk kanal baru", "Advokasi asosiasi terkait impor"]),
+}
+
 ARAH_TEKANAN = ["naik", "melonjak", "meroket", "mahal", "melemah", "anjlok", "turun", "lesu", "tertekan", "krisis",
                 "defisit", "phk", "langka", "ketat", "perlambatan"]
 
@@ -196,7 +227,8 @@ def masalah_perusahaan(berkas: list[Path]) -> dict[str, str]:
     return hasil
 
 
-def analisa(artikel: list[dict], masalah: dict[str, str], maks_per_pemicu: int = 5) -> dict:
+def analisa(artikel: list[dict], masalah: dict[str, str], maks_per_pemicu: int = 5,
+            rantai: dict[str, str] | None = None) -> dict:
     unik, lihat = [], set()
     for a in artikel:
         kunci = re.sub(r"\W+", " ", a["judul"].lower()).strip()
@@ -220,7 +252,9 @@ def analisa(artikel: list[dict], masalah: dict[str, str], maks_per_pemicu: int =
             kaitan = "belum terlihat di angka"
         pemicu.append({"kode": k, "nama": v["nama"], "jumlah_berita": len(terkait), "berita_tekanan": tekanan,
                        "metrik_terdampak": v["metrik"], "masalah_terkait": {m: masalah[m] for m in kena},
-                       "kaitan": kaitan, "berita": terkait[:maks_per_pemicu]})
+                       "kaitan": kaitan, "rantai_dampak": BUKU[k][0], "cek_internal": BUKU[k][1],
+                       "tindakan": BUKU[k][2], "hipotesis_ai": (rantai or {}).get(k, ""),
+                       "berita": terkait[:maks_per_pemicu]})
     urut = {"kuat": 0, "sedang": 1, "belum terlihat di angka": 2}
     pemicu.sort(key=lambda p: (urut[p["kaitan"]], -p["jumlah_berita"]))
 
@@ -249,7 +283,11 @@ def susun_md(h: dict, konteks: dict) -> str:
         mk = "; ".join(p["masalah_terkait"].values()) or "-"
         L.append(f"| {p['nama']} | {p['kaitan']} | {p['jumlah_berita']} ({p['berita_tekanan']}) | {mk} |")
     for p in h["pemicu"]:
-        L += ["", f"### {p['nama']} ({p['kaitan']})", ""]
+        L += ["", f"### {p['nama']} ({p['kaitan']}, kode `{p['kode']}`)", ""]
+        L.append(f"Rantai dampak umum: {p['rantai_dampak']}")
+        if p["hipotesis_ai"]:
+            L += ["", f"Hipotesis untuk perusahaan ini (ditulis AI, perlu dibuktikan): {p['hipotesis_ai']}"]
+        L += ["", f"Data internal untuk membuktikan: {'; '.join(p['cek_internal'])}.", ""]
         for a in p["berita"]:
             judul = f"[{a['judul']}]({a['url']})" if a["url"] else a["judul"]
             L.append(f"- {a['tanggal'] or 'tanpa tanggal'}, {a['sumber']} ({a['jenis']}): {judul}")
@@ -278,6 +316,7 @@ def main(argv=None) -> int:
     ap.add_argument("--hari", type=int, default=90, help="Rentang berita (hari), bawaan 90")
     ap.add_argument("--input", type=Path, action="append", default=[], help="Artikel/analisa eksternal JSON/CSV")
     ap.add_argument("--bukti", type=Path, action="append", default=[], help="rasio.json / laporan.json / gejala.json")
+    ap.add_argument("--rantai", type=Path, help="JSON {kode_pemicu: hipotesis rantai dampak} yang ditulis AI")
     ap.add_argument("--offline", action="store_true", help="Tanpa internet: hanya --input")
     ap.add_argument("--out-json", type=Path)
     ap.add_argument("--out-md", type=Path)
@@ -287,6 +326,10 @@ def main(argv=None) -> int:
     try:
         artikel = [x for p in a.input for x in baca_input(p)]
         masalah = masalah_perusahaan(a.bukti)
+        rantai = json.loads(a.rantai.read_text(encoding="utf-8")) if a.rantai else {}
+        salah = set(rantai) - set(PEMICU)
+        if salah:
+            raise ValueError(f"kode pemicu tidak dikenal di --rantai: {', '.join(sorted(salah))}")
     except (OSError, ValueError, KeyError) as e:
         print(f"Berkas tidak terbaca: {e}", file=sys.stderr)
         return 1
@@ -312,7 +355,7 @@ def main(argv=None) -> int:
         print("Tidak ada berita: koneksi gagal dan tidak ada --input. " + "; ".join(gagal[:2]), file=sys.stderr)
         return 2
 
-    h = analisa(artikel, masalah)
+    h = analisa(artikel, masalah, rantai=rantai)
     konteks = {"industri": ind, "daerah": dae, "bahan": ", ".join(a.bahan), "emiten": ", ".join(a.emiten),
                "rentang_hari": a.hari}
     out = {"meta": {"dibuat": datetime.now().strftime("%d-%m-%Y"), "konteks": konteks,
