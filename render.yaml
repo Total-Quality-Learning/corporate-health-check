@@ -9,3 +9,9 @@ services:
         value: "200"
       - key: NO_BROWSER
         value: "1"
+      - key: PORTAL_BATAS_PER_MENIT
+        value: "30"
+      - key: PORTAL_PERCAYA_PROXY
+        value: "1"
+      - key: PORTAL_ADMIN_TOKEN
+        sync: false

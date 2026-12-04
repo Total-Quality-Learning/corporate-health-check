@@ -378,7 +378,9 @@ class PortalPesertaTest(unittest.TestCase):
         body = json.loads(raw.decode("utf-8"))
         self.assertFalse(body["ok"])
         self.assertEqual(body["kode"], "GALAT_INTERNAL")
-        self.assertIn("simulasi galat internal", body["error"])
+        # Rincian galat (jalur berkas, isi pengecualian) tidak boleh bocor ke peserta.
+        self.assertNotIn("simulasi galat internal", body["error"])
+        self.assertIn("galat internal", body["error"])
 
 
 if __name__ == "__main__":
