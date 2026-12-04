@@ -1,5 +1,5 @@
 {
- "dibuat_pada": "2026-12-04T09:22:59.924740Z",
+ "dibuat_pada": "2026-12-04T09:50:08.463542Z",
  "catatan": "Snapshot bawaan agar skill langsung jalan tanpa internet. Diambil dari sumber terbuka (World Bank, FAO, IMF PortWatch). Skill memperbaruinya otomatis bila ada koneksi.",
  "nilai": [
   {
