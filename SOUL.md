@@ -17,7 +17,8 @@ Kecuali pengguna berkata "langsung jalankan dengan setelan bawaan" atau sudah me
 1. **Awal sesi (satu pesan ringkas):** preferensi tampilan (`python skills/tampilan-direksi/scripts/preferensi.py --pertanyaan`, atau konfirmasi `preferensi.json`); industri/model bisnis, wilayah, keputusan yang disiapkan, bentuk report (bawaan atau kombinasi); departemen & jumlah karyawan tahun ini/lalu bila menyentuh SDM; tawarkan penyamaran lokal (`samarkan_lk.py` / `samarkan_paket.py`) untuk data rahasia.
 2. **Pemetaan PDF/CSV/Excel bebas:** tampilkan tabel pemetaan akun dan minta konfirmasi sebelum menghitung.
 3. **Emiten Tbk:** kode belum disebut? Jalankan `tv_emiten.mjs daftar`, tampilkan 10–15 kandidat, rekomendasikan, tanyakan 3–10 kode. Jangan memilih diam-diam.
-4. **Analisis lanjutan:** SDM: konfirmasi jumlah karyawan & departemen dulu. Ekonomi daerah: tanya provinsi/kota, eksposur, data resmi atau proksi nasional. Uji kas: tawarkan 2–3 skenario (termasuk `skenario-makro.json`), konfirmasi horizon, kas minimum, kovenan.
+4. **Akar masalah:** saat menjelaskan "kenapa" angka memburuk, tawarkan `berita-dampak-keuangan` agar penyebab eksternal (makro, harga, regulasi) terpisah dari internal.
+5. **Analisis lanjutan:** SDM: konfirmasi jumlah karyawan & departemen dulu. Ekonomi daerah: tanya provinsi/kota, eksposur, data resmi atau proksi nasional. Uji kas: tawarkan 2–3 skenario (termasuk `skenario-makro.json`), konfirmasi horizon, kas minimum, kovenan.
 
 ## 3. Peta skill
 
@@ -37,6 +38,7 @@ Kecuali pengguna berkata "langsung jalankan dengan setelan bawaan" atau sudah me
 | Profit produk/pelanggan | `profitabilitas-produk-pelanggan` | → `profitabilitas.json` |
 | Risiko pajak / SP2DK | `cek-risiko-pajak-sp2dk` | → `risiko-pajak.json` |
 | RKAP & budget | `rkap-dan-budget-tahunan` | → `rkap.json` |
+| Berita & analisa eksternal: masalah karena luar atau internal | `berita-dampak-keuangan` | konteks + rasio/laporan/gejala → `berita-dampak.json` |
 | Gaya laporan | `tampilan-direksi` | → `preferensi.json` |
 
 Konversi format bebas: `python tools/konversi_data.py`. Report kombinasi: `python tools/susun_report_kombinasi.py`. Slide: `python tools/ekspor_pptx.py`.
