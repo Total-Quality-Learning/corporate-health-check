@@ -25,6 +25,7 @@ yang perlu dijawab tim.
 | [`profitabilitas-produk-pelanggan`](skills/profitabilitas-produk-pelanggan/SKILL.md) | **Pareto 80/20 & kebocoran margin**: *price waterfall* bruto ke laba kotor, matriks 4 kuadran produk/pelanggan, kebocoran diskon/retur, & simulasi naik harga vs potong diskon | CSV/Excel penjualan & HPP |
 | [`cek-risiko-pajak-sp2dk`](skills/cek-risiko-pajak-sp2dk/SKILL.md) | **Pra-audit risiko pajak & SP2DK**: menghitung ETR vs 22%, CTTOR, uji batas DER 4:1 (PMK 169/2015), margin sektor, serta ekualisasi omzet LK vs SPT PPN | `rasio.json`/`laporan.json` + opsional omzet SPT PPN |
 | [`rkap-dan-budget-tahunan`](skills/rkap-dan-budget-tahunan/SKILL.md) | **RKAP & budget 12 bulan**: proyeksi 3 skenario (Konservatif/Moderat/Agresif), pagu HPP & opex bulanan, serta ekspor CSV target 12 bulan siap sheet `Target` | `rasio.json`/`laporan.json` + asumsi pertumbuhan |
+| [`berita-dampak-keuangan`](skills/berita-dampak-keuangan/SKILL.md) | **Berita & analisa eksternal ke angka**: menarik berita Google News dan analisa pihak luar, mengelompokkan ke 9 pemicu (bahan baku, kurs, bunga, upah, daya beli, inflasi, BBM, regulasi, persaingan), lalu memisahkan masalah yang punya pemicu eksternal dari yang kemungkinan internal | industri, daerah, bahan baku + `rasio.json`/`laporan.json`/`gejala.json` + opsional CSV analisa eksternal |
 
 Prinsipnya: **angka dihitung skrip Python yang deterministik; AI hanya menulis narasi.** Jika neraca tidak seimbang,
 skrip berhenti dan tidak menghitung apa pun. Bagian yang tidak bisa dijawab dari data yang ada ditandai
