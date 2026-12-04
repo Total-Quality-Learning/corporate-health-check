@@ -245,6 +245,7 @@ def _daftar_kesiapan_skill(py: dict[str, Any], nd: dict[str, Any]) -> list[dict[
         ("profitabilitas-produk-pelanggan", excel_ok, "Siap (Waterfall, Pareto 80/20, 4 Kuadran)"),
         ("cek-risiko-pajak-sp2dk", py["python_ok"], "Siap (ETR, CTTOR, DER 4:1 PMK 169)"),
         ("rkap-dan-budget-tahunan", py["python_ok"], "Siap (3 Skenario + Target 12 Bulan CSV)"),
+        ("berita-dampak-keuangan", py["python_ok"], "Siap (Google News + analisa eksternal ke angka)"),
         ("data-emiten", emiten_ok, emiten_ket),
     ]
     for nama, siap, ket in peta:
@@ -340,7 +341,7 @@ def cetak_ringkasan(res: dict[str, Any]) -> None:
         for g in galat:
             print(f"- {g}")
     elif res["semua_siap"]:
-        print("\nSemua 14 skill + Portal Web + Ekspor PPTX SIAP DIPAKAI TOTAL.")
+        print("\nSemua 15 skill + Portal Web + Ekspor PPTX SIAP DIPAKAI TOTAL.")
         print("Coba cepat:")
         print("  - Portal Web : python tools/portal_peserta.py")
         print("  - Emiten IDX : node skills/data-emiten/scripts/tv_emiten.mjs daftar --cari makanan --limit 5")

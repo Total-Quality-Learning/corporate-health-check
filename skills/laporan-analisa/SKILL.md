@@ -47,14 +47,15 @@ Pilih 1 atau 2?
 3. **Data rahasia?** Tawarkan penyamaran yang dijalankan pengguna sendiri **tanpa AI**:
    `python scripts/samarkan_paket.py <paket.xlsx> --out <paket-samaran.xlsx>` (rasio & status tetap sama).
 4. **Susun laporan:**
-   `python scripts/susun_laporan.py <paket.xlsx> --out laporan.html --json laporan.json [--emiten pembanding.json] [--sdm sdm-budget.json] [--benchmark-gaji benchmark-gaji.json] [--ekonomi risiko-ekonomi.json]`
+   `python scripts/susun_laporan.py <paket.xlsx> --out laporan.html --json laporan.json [--emiten pembanding.json] [--sdm sdm-budget.json] [--benchmark-gaji benchmark-gaji.json] [--ekonomi risiko-ekonomi.json] [--berita berita-dampak.json]`
    - **Exit code 2 = validasi gagal** (neraca tidak seimbang / periode tidak lengkap). **Berhenti**, sampaikan pesan,
      minta data diperbaiki. Jangan mengubah angka agar lolos.
-   - Jika hasil `pembanding.json`, `sdm-budget.json`, `benchmark-gaji.json`, atau `risiko-ekonomi.json` sudah ada, sertakan argumennya agar tab interaktif langsung terisi data terverifikasi.
+   - Jika hasil `pembanding.json`, `sdm-budget.json`, `benchmark-gaji.json`, `risiko-ekonomi.json`, atau `berita-dampak.json` sudah ada, sertakan argumennya agar tab interaktif langsung terisi data terverifikasi.
+   - Saat direksi bertanya "kenapa" angka memburuk: jalankan skill **berita-dampak-keuangan** dengan `--bukti laporan.json`, lalu susun ulang dengan `--berita berita-dampak.json` agar tab **Penyebab luar/dalam** terisi.
 5. **Sampaikan hasil** (format di bawah) dan sebutkan bahwa `laporan.html` dibuka di browser. Laporan dirancang
-   untuk pembaca non-keuangan dengan 9 tab interaktif: **Ringkasan** (3 angka besar, lampu status, 3 hal yang perlu diketahui, usulan
+   untuk pembaca non-keuangan dengan 10 tab interaktif: **Ringkasan** (3 angka besar, lampu status, 3 hal yang perlu diketahui, usulan
    keputusan) -> **Kesehatan** (15 indikator berbahasa awam) -> **Arus kas** -> **Tren** -> **Laporan keuangan** ->
-   **Operasional** -> **Simulasi Domain, Harga & USD** (analisa struktur biaya & 15 skenario per pos domain: penurunan/kenaikan sales, harga naik, bahan baku, UMP/upah, BBM mahal & operasional, umum/adm, bunga; slider gabungan lintas-domain, matriks 2D, dan sensitivitas kurs USD/IDR) -> **SDM & Emiten** (kalkulator Rp/karyawan & benchmark biaya gaji industri dari datamart/API + pembanding emiten Tbk interaktif) -> **Rumus & data**. Tombol periode, pembanding, "Cara membaca", dan **Cetak / PDF** (mencetak semua
+   **Operasional** -> **Penyebab luar/dalam** (berita & analisa eksternal yang cocok dengan indikator memburuk, rantai dampak, dan masalah yang kemungkinan internal) -> **Simulasi Domain, Harga & USD** (analisa struktur biaya & 15 skenario per pos domain: penurunan/kenaikan sales, harga naik, bahan baku, UMP/upah, BBM mahal & operasional, umum/adm, bunga; slider gabungan lintas-domain, matriks 2D, dan sensitivitas kurs USD/IDR) -> **SDM & Emiten** (kalkulator Rp/karyawan & benchmark biaya gaji industri dari datamart/API + pembanding emiten Tbk interaktif) -> **Rumus & data**. Tombol periode, pembanding, "Cara membaca", dan **Cetak / PDF** (mencetak semua
    tab) tersedia. Prinsip desain: `references/prinsip-desain-laporan.md`.
 6. **Surat direksi (opsional).** Jika diminta, tulis draf surat ≤ 200 kata yang **hanya memakai angka dari
    `laporan.json`**, simpan sebagai `narasi.json` → `{"surat_direksi": "..."}`, lalu jalankan ulang langkah 4 dengan

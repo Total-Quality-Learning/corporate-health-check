@@ -20,7 +20,7 @@ Dibaca hanya saat dibutuhkan. Aturan inti ada di [SOUL.md](../SOUL.md).
    - Excel template standar (`template-paket-data.xlsx`) atau konversi CSV/Excel bebas:
      `python tools/konversi_data.py <file.csv|file.xlsx> --jenis bulanan --out paket.xlsx`
 2. **Susun laporan analisa:**
-   - `python skills/laporan-analisa/scripts/susun_laporan.py paket.xlsx --out laporan.html --json laporan.json [--emiten pembanding.json] [--sdm sdm-budget.json] [--benchmark-gaji benchmark-gaji.json] [--ekonomi risiko-ekonomi.json]`
+   - `python skills/laporan-analisa/scripts/susun_laporan.py paket.xlsx --out laporan.html --json laporan.json [--emiten pembanding.json] [--sdm sdm-budget.json] [--benchmark-gaji benchmark-gaji.json] [--ekonomi risiko-ekonomi.json] [--berita berita-dampak.json]`
    - Laporan `laporan.html` otomatis menyertakan tab interaktif **Simulasi Domain, Harga & USD** (analisa biaya & 15 skenario per pos domain: penurunan/kenaikan sales, naik harga, bahan baku, upah/UMP, BBM mahal & operasional, umum/adm, bunga; simulator slider lintas-domain + kurs USD/IDR) dan tab **SDM & Emiten** (benchmark gaji industri via datamart/API + perbandingan emiten Tbk yang dapat diisi/diunggah langsung di browser maupun dipra-isi lewat argumen di atas).
 3. **Uji ketahanan kas (setelah konfirmasi skenario dengan pengguna):**
    - `python skills/uji-ketahanan-kas/scripts/uji_ketahanan_kas.py paket.xlsx --skenario skenario.json --out-json uji-kas.json --out-md uji-kas.md`

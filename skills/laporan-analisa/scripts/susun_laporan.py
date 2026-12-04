@@ -156,6 +156,7 @@ def main(argv=None) -> int:
     ap.add_argument("--sdm", type=Path, help="sdm-budget.json (analisa_sdm_budget.py --out-json) untuk tab SDM & Emiten")
     ap.add_argument("--benchmark-gaji", type=Path, help="benchmark-gaji.json (analisa_gaji_industri.py --out-json)")
     ap.add_argument("--ekonomi", type=Path, help="risiko-ekonomi.json (analisa_risiko_ekonomi.py --out-json)")
+    ap.add_argument("--berita", type=Path, help="berita-dampak.json (berita_dampak.py --out-json) untuk tab Penyebab eksternal")
     ap.add_argument("--mode", choices=["direksi", "lengkap"], help="Tampilan awal laporan (bawaan: preferensi atau direksi)")
     ap.add_argument("--gaya-cerita", choices=["narasi", "checklist"], help="Bentuk cerita utama (bawaan: preferensi)")
     ap.add_argument("--preferensi", type=Path, help="preferensi.json dari skill tampilan-direksi")
@@ -185,6 +186,7 @@ def main(argv=None) -> int:
         "sdm": _baca_json_opsional(a.sdm),
         "benchmark_gaji": _baca_json_opsional(a.benchmark_gaji),
         "ekonomi": _baca_json_opsional(a.ekonomi),
+        "berita": _baca_json_opsional(a.berita),
         "datamart_gaji": _muat_datamart_gaji_ringkas(),
         "emiten_snapshot": _muat_snapshot_emiten_ringkas(),
     }
