@@ -1825,6 +1825,7 @@ def buat_handler(store: JobStore, admin_token: str = "", batas_per_menit: int = 
         def _cek_batas(self) -> bool:
             if pembatas.izinkan(self._ip_klien()):
                 return True
+            self._buang_body()
             self._kirim_json(429, {"ok": False, "kode": "TERLALU_BANYAK", "error": "Terlalu banyak permintaan dalam satu menit. Tunggu sebentar lalu coba lagi."})
             return False
 
@@ -1855,6 +1856,16 @@ def buat_handler(store: JobStore, admin_token: str = "", batas_per_menit: int = 
             raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             self._kirim_bytes(status, "application/json; charset=utf-8", raw)
 
+        def _buang_body(self) -> None:
+            """Baca sisa body (maks. 1 MB) sebelum menolak lebih awal, agar klien tetap menerima jawaban."""
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if 0 < n <= 1024 * 1024:
+                self.rfile.read(n)
+            self.close_connection = True
+
         def _baca_json_body(self) -> dict | None:
             try:
                 panjang = int(self.headers.get("Content-Length", "0"))
@@ -1863,6 +1874,7 @@ def buat_handler(store: JobStore, admin_token: str = "", batas_per_menit: int = 
                 return None
             ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
             if ctype != "application/json":
+                self._buang_body()
                 self._kirim_json(415, {"ok": False, "error": "Permintaan harus berformat application/json."})
                 return None
             if panjang <= 0 or panjang > MAX_UPLOAD_BYTES * 2:
@@ -1950,6 +1962,7 @@ def buat_handler(store: JobStore, admin_token: str = "", batas_per_menit: int = 
             try:
                 path = unquote(self.path.split("?", 1)[0])
                 if not self._asal_sah():
+                    self._buang_body()
                     self._kirim_json(403, {"ok": False, "error": "Permintaan dari situs lain ditolak."})
                     return
                 if not self._cek_batas():
@@ -1994,6 +2007,7 @@ def buat_handler(store: JobStore, admin_token: str = "", batas_per_menit: int = 
             try:
                 path = unquote(self.path.split("?", 1)[0])
                 if not self._asal_sah():
+                    self._buang_body()
                     self._kirim_json(403, {"ok": False, "error": "Permintaan dari situs lain ditolak."})
                     return
                 if not self._cek_batas():
