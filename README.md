@@ -26,7 +26,7 @@ yang perlu dijawab tim.
 | [`cek-risiko-pajak-sp2dk`](skills/cek-risiko-pajak-sp2dk/SKILL.md) | **Pra-audit risiko pajak & SP2DK**: menghitung ETR vs 22%, CTTOR, uji batas DER 4:1 (PMK 169/2015), margin sektor, serta ekualisasi omzet LK vs SPT PPN | `rasio.json`/`laporan.json` + opsional omzet SPT PPN |
 | [`rkap-dan-budget-tahunan`](skills/rkap-dan-budget-tahunan/SKILL.md) | **RKAP & budget 12 bulan**: proyeksi 3 skenario (Konservatif/Moderat/Agresif), pagu HPP & opex bulanan, serta ekspor CSV target 12 bulan siap sheet `Target` | `rasio.json`/`laporan.json` + asumsi pertumbuhan |
 | [`berita-dampak-keuangan`](skills/berita-dampak-keuangan/SKILL.md) | **Berita & analisa eksternal ke angka**: menarik berita Google News dan analisa pihak luar, mengelompokkan ke 9 pemicu (bahan baku, kurs, bunga, upah, daya beli, inflasi, BBM, regulasi, persaingan), lalu memisahkan masalah yang punya pemicu eksternal dari yang kemungkinan internal | industri, daerah, bahan baku + `rasio.json`/`laporan.json`/`gejala.json` + opsional CSV analisa eksternal |
-| [`tinjauan-global`](skills/tinjauan-global/SKILL.md) | **Faktor eksternal global (World Monitor, paket gratis)**: makro Indonesia, harga komoditas & BBM, lalu lintas Selat Malaka, indeks pangan FAO → status Aman/Perlu perhatian/Kritis + kaitan hipotesis ke margin, beban usaha, DSO, DIO; disimpan di datamart `global_monitor.db` agar kuota 5 panggilan/hari hemat | industri + API key World Monitor milik Anda (atau hasil MCP) + opsional `rasio.json` |
+| [`tinjauan-global`](skills/tinjauan-global/SKILL.md) | **Faktor eksternal global (World Monitor, paket gratis)**: makro Indonesia, harga komoditas & BBM, lalu lintas Selat Malaka, indeks pangan FAO → status Aman/Perlu perhatian/Kritis + kaitan hipotesis ke margin, beban usaha, DSO, DIO; disimpan di datamart `global_monitor.db` agar kuota 5 panggilan/hari hemat | industri + konektor MCP World Monitor (akun gratis Anda) + opsional `rasio.json` |
 
 Prinsipnya: **angka dihitung skrip Python yang deterministik; AI hanya menulis narasi.** Jika neraca tidak seimbang,
 skrip berhenti dan tidak menghitung apa pun. Bagian yang tidak bisa dijawab dari data yang ada ditandai
@@ -131,18 +131,18 @@ python skills/data-emiten/scripts/ringkas_emiten.py hasil/emiten.json --rasio ha
 ## Tinjauan global (World Monitor MCP)
 
 Skill `tinjauan-global` membaca data publik [World Monitor](https://worldmonitor.app) lewat MCP server resmi
-`https://worldmonitor.app/mcp` (sudah tercantum di `.mcp.json`). Cukup **akun gratis**: buat akun, buat API key
-sendiri di dasbor World Monitor, lalu simpan di variabel lingkungan (jangan ditulis di berkas repo):
+`https://worldmonitor.app/mcp` (sudah tercantum di `.mcp.json`). Cukup **akun gratis** yang login lewat konektor MCP;
+tidak perlu API key (menu API key World Monitor hanya untuk paket berbayar). AI memanggil tool MCP sesuai rencana
+skrip, menyimpan hasil mentahnya, lalu skrip yang menyimpan angkanya ke datamart:
 
 ```
-setx WORLDMONITOR_API_KEY "isi-key-anda"        # Windows (buka terminal baru setelahnya)
-export WORLDMONITOR_API_KEY="isi-key-anda"      # macOS / Linux
-python skills/tinjauan-global/scripts/ambil_global.py --industri garmen --negara ID
+python skills/tinjauan-global/scripts/ambil_global.py --industri garmen --negara ID --rencana
+python skills/tinjauan-global/scripts/ambil_global.py --industri garmen --negara ID --dari-berkas hasil-mcp.json
 python skills/tinjauan-global/scripts/analisa_global.py --industri garmen --negara ID --rasio hasil/rasio.json --out-md hasil/tinjauan-global.md --out-json hasil/tinjauan-global.json
 ```
 
-Paket gratis dibatasi 5 panggilan data per hari; skrip memakai data datamart yang masih segar dan berhenti sebelum
-kuota habis. Yang dikirim ke World Monitor hanya kode negara dan simbol komoditas, tidak pernah angka atau nama
+Paket gratis dibatasi 5 panggilan data per hari; rencana skrip melewati data datamart yang masih segar dan tidak
+melebihi sisa kuota hari itu. Yang dikirim ke World Monitor hanya kode negara dan simbol komoditas, tidak pernah angka atau nama
 perusahaan. Isi respons hanya disimpan sebagai angka dan label baku, sehingga teks titipan dari luar tidak ikut
 masuk laporan. Cara menghubungkan MCP di Claude Code, Gemini CLI, Codex, Claude.ai, dan ChatGPT ada di
 [`hubungkan-mcp.md`](skills/tinjauan-global/references/hubungkan-mcp.md). Skill ini tidak tersedia di portal peserta.
@@ -192,7 +192,7 @@ corporate-health-check/
 │   ├── uji-ketahanan-kas/       SKILL.md | scripts/ | references/skema-skenario.md
 │   ├── kondisi-ekonomi-daerah/  SKILL.md | scripts/ | references/ | templates/template-ekonomi-daerah.csv
 │   ├── efisiensi-sdm-departemen/ SKILL.md | scripts/ | references/ | templates/template-sdm-departemen.csv
-│   └── tinjauan-global/         SKILL.md | scripts/ (wm_klien.py, datamart_global.py, ambil_global.py, analisa_global.py) | references/
+│   └── tinjauan-global/         SKILL.md | scripts/ (datamart_global.py, ambil_global.py, analisa_global.py) | references/
 ├── sample-data/                 4 case industri FIKTIF
 ├── tools/                       analisis_lengkap.py | buat_zip.py | format_data.py | konversi_data.py | portal_peserta.py
 └── tests/                       python -m unittest discover tests -v

@@ -46,14 +46,9 @@ Settings, Connectors, Add custom connector, isi nama `World Monitor` dan URL `ht
 
 Settings, Apps and Connectors, aktifkan mode developer, Create, isi URL `https://worldmonitor.app/mcp`, lalu login.
 
-## Tanpa MCP (API key)
+## Tentang API key
 
-Buat API key di https://www.worldmonitor.app/pro (bagian API Keys), lalu simpan sebagai variabel lingkungan:
-
-- Windows PowerShell: `setx WORLDMONITOR_API_KEY "isi-key-anda"` lalu buka terminal baru.
-- macOS/Linux: tambahkan `export WORLDMONITOR_API_KEY="isi-key-anda"` ke `~/.zshrc` atau `~/.bashrc`.
-
-Jangan menulis key di berkas repo, chat, atau laporan.
+Menu API Keys di World Monitor hanya untuk paket berbayar (Pro ke atas). Skill ini tidak memakai API key: cukup akun gratis yang login lewat konektor MCP di atas. Kuota akun gratis: 5 panggilan data per hari.
 
 ## Catatan keamanan
 
