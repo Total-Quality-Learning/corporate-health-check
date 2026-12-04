@@ -39,6 +39,11 @@ LABEL_RISIKO = {"low": "rendah", "normal": "normal", "moderate": "sedang", "medi
                 "high": "tinggi", "severe": "sangat tinggi", "critical": "kritis", "unknown": "tidak diketahui"}
 BATAS_BERKAS = 16 * 1024 * 1024
 BATAS_HARIAN_GRATIS = 5
+SUMBER_WM = "World Monitor (MCP)"
+# Satuan kontrak berjangka yang dipakai World Monitor (berbeda dengan Pink Sheet di sumber terbuka).
+SATUAN_WM = {"komoditas.BZ=F": "USD/barel", "komoditas.CT=F": "sen USD/lb", "komoditas.HG=F": "USD/lb",
+             "komoditas.ALI=F": "USD/ton", "komoditas.SB=F": "sen USD/lb", "komoditas.ZW=F": "sen USD/bushel",
+             "selat.malaka.transit": "kapal hari ini"}
 
 # Tool baca akun gratis World Monitor yang boleh dibaca hasilnya. Hasil tool lain diabaikan.
 TOOL_DIIZINKAN = frozenset({
@@ -297,7 +302,8 @@ def jalankan(industri: str, negara: str, db: Path | None, dari_berkas: Path) -> 
             baris = EKSTRAKTOR[r["kunci"]](berkas[r["tool"]], negara, r["simbol"])
             baris = [b for b in baris if b[0] in r["indikator"]]
             for kode, neg, periode, nilai, teks, ubah, basi in baris:
-                dmg.simpan_nilai(conn, kode, neg, periode, nilai, teks, ubah, basi)
+                dmg.simpan_nilai(conn, kode, neg, periode, nilai, teks, ubah, basi, sumber=SUMBER_WM,
+                                 satuan=SATUAN_WM.get(kode))
             conn.commit()
             # Setiap hasil tool berarti satu panggilan data MCP dari kuota akun gratis pengguna.
             dmg.catat_log(conn, r["tool"], r["argumen"], "ok", True, f"{len(baris)} nilai dari berkas MCP")

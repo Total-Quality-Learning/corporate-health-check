@@ -1,0 +1,114 @@
+{
+ "dibuat_pada": "2026-12-04T09:22:59.924740Z",
+ "catatan": "Snapshot bawaan agar skill langsung jalan tanpa internet. Diambil dari sumber terbuka (World Bank, FAO, IMF PortWatch). Skill memperbaruinya otomatis bila ada koneksi.",
+ "nilai": [
+  {
+   "kode": "makro.inflasi_pct",
+   "negara": "ID",
+   "periode": "2025",
+   "nilai": 1.9133,
+   "perubahan_pct": null,
+   "satuan": null,
+   "sumber": "World Bank, World Development Indicators"
+  },
+  {
+   "kode": "makro.pertumbuhan_pdb_pct",
+   "negara": "ID",
+   "periode": "2025",
+   "nilai": 5.1081,
+   "perubahan_pct": null,
+   "satuan": null,
+   "sumber": "World Bank, World Development Indicators"
+  },
+  {
+   "kode": "makro.neraca_berjalan_pct_pdb",
+   "negara": "ID",
+   "periode": "2025",
+   "nilai": -0.0866,
+   "perubahan_pct": null,
+   "satuan": null,
+   "sumber": "World Bank, World Development Indicators"
+  },
+  {
+   "kode": "komoditas.BZ=F",
+   "negara": "GLOBAL",
+   "periode": "2026-11",
+   "nilai": 95.3,
+   "perubahan_pct": -23.760000000000005,
+   "satuan": "USD/barel",
+   "sumber": "World Bank, Commodity Price Data (Pink Sheet)"
+  },
+  {
+   "kode": "komoditas.CT=F",
+   "negara": "GLOBAL",
+   "periode": "2026-11",
+   "nilai": 1.99,
+   "perubahan_pct": -0.5000000000000004,
+   "satuan": "USD/kg",
+   "sumber": "World Bank, Commodity Price Data (Pink Sheet)"
+  },
+  {
+   "kode": "komoditas.HG=F",
+   "negara": "GLOBAL",
+   "periode": "2026-11",
+   "nilai": 13109.0,
+   "perubahan_pct": -9.642955610697545,
+   "satuan": "USD/ton",
+   "sumber": "World Bank, Commodity Price Data (Pink Sheet)"
+  },
+  {
+   "kode": "komoditas.ALI=F",
+   "negara": "GLOBAL",
+   "periode": "2026-11",
+   "nilai": 3093.0,
+   "perubahan_pct": 1.0454099967331043,
+   "satuan": "USD/ton",
+   "sumber": "World Bank, Commodity Price Data (Pink Sheet)"
+  },
+  {
+   "kode": "komoditas.SB=F",
+   "negara": "GLOBAL",
+   "periode": "2026-11",
+   "nilai": 0.39,
+   "perubahan_pct": -9.302325581395344,
+   "satuan": "USD/kg",
+   "sumber": "World Bank, Commodity Price Data (Pink Sheet)"
+  },
+  {
+   "kode": "komoditas.ZW=F",
+   "negara": "GLOBAL",
+   "periode": "2026-11",
+   "nilai": 281.0,
+   "perubahan_pct": -11.356466876971606,
+   "satuan": "USD/ton",
+   "sumber": "World Bank, Commodity Price Data (Pink Sheet)"
+  },
+  {
+   "kode": "pangan.fao_ffpi",
+   "negara": "GLOBAL",
+   "periode": "2026-11",
+   "nilai": 132.0,
+   "perubahan_pct": -1.2715033657441976,
+   "satuan": "indeks 2014-2016=100",
+   "sumber": "FAO Food Price Index"
+  },
+  {
+   "kode": "selat.malaka.transit",
+   "negara": "GLOBAL",
+   "periode": "2026-11-29",
+   "nilai": 214.3,
+   "perubahan_pct": null,
+   "satuan": "kapal per hari (rata-rata 7 hari)",
+   "sumber": "IMF PortWatch (data AIS)"
+  },
+  {
+   "kode": "selat.malaka.perubahan_mingguan_pct",
+   "negara": "GLOBAL",
+   "periode": "2026-11-29",
+   "nilai": -2.15,
+   "perubahan_pct": null,
+   "satuan": "%",
+   "sumber": "IMF PortWatch (data AIS)"
+  }
+ ]
+}

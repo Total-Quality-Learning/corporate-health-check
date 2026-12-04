@@ -3,7 +3,7 @@
 
 Memasang seluruh dependensi Python (wajib & opsional PDF), dependensi Node.js
 untuk skill data-emiten (TradingView), menyiapkan folder kerja (hasil/, dist/),
-dan memverifikasi kesiapan seluruh 10 skill + Portal Web + konverter.
+dan memverifikasi kesiapan seluruh skill + Portal Web + konverter.
 
 Pemakaian (dari root repo):
     python tools/setup.py                 # pasang semua persiapan yang belum ada
@@ -246,6 +246,7 @@ def _daftar_kesiapan_skill(py: dict[str, Any], nd: dict[str, Any]) -> list[dict[
         ("cek-risiko-pajak-sp2dk", py["python_ok"], "Siap (ETR, CTTOR, DER 4:1 PMK 169)"),
         ("rkap-dan-budget-tahunan", py["python_ok"], "Siap (3 Skenario + Target 12 Bulan CSV)"),
         ("berita-dampak-keuangan", py["python_ok"], "Siap (Google News + analisa eksternal ke angka)"),
+        ("tinjauan-global", py["python_ok"], "Siap (sumber terbuka + snapshot bawaan, tanpa akun)"),
         ("data-emiten", emiten_ok, emiten_ket),
     ]
     for nama, siap, ket in peta:
@@ -341,7 +342,8 @@ def cetak_ringkasan(res: dict[str, Any]) -> None:
         for g in galat:
             print(f"- {g}")
     elif res["semua_siap"]:
-        print("\nSemua 15 skill + Portal Web + Ekspor PPTX SIAP DIPAKAI TOTAL.")
+        jumlah = sum(1 for s in res["skills"] if s["skill"] not in ("portal-web-peserta", "ekspor-pptx-direksi"))
+        print(f"\nSemua {jumlah} skill + Portal Web + Ekspor PPTX SIAP DIPAKAI TOTAL.")
         print("Coba cepat:")
         print("  - Portal Web : python tools/portal_peserta.py")
         print("  - Emiten IDX : node skills/data-emiten/scripts/tv_emiten.mjs daftar --cari makanan --limit 5")

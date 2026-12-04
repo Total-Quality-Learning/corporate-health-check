@@ -1,13 +1,13 @@
-# Menyambungkan MCP World Monitor
+# Menyambungkan MCP World Monitor (opsional)
+
+Tidak wajib. Skill tinjauan-global sudah jalan tanpa ini, memakai sumber terbuka dan snapshot bawaan. MCP World Monitor hanya menambah harga BBM per negara dan tingkat risiko Selat Malaka.
 
 Alamat MCP server: `https://worldmonitor.app/mcp` (Streamable HTTP). Login lewat OAuth di browser, akun gratis cukup.
 Tidak ada yang perlu dipasang. Setiap pengguna memakai akunnya sendiri.
 
 ## Claude Code
 
-Repo ini sudah menyertakan `.mcp.json` di root. Saat membuka repo, Claude Code menanyakan apakah server `worldmonitor` boleh dipakai. Setujui, lalu jalankan `/mcp`, pilih `worldmonitor`, dan login.
-
-Atau tambahkan manual:
+Tambahkan sekali, lalu jalankan `/mcp`, pilih `worldmonitor`, dan login:
 
 ```
 claude mcp add --transport http worldmonitor https://worldmonitor.app/mcp
