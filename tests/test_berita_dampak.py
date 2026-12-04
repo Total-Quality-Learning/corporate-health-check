@@ -65,6 +65,33 @@ class BeritaDampak(unittest.TestCase):
             self.assertIn("Masalah yang kemungkinan internal", md)
             self.assertIn("Disusun dengan TQ Board Insight | totalquality.co.id", md)
 
+    def test_hipotesis_ai_dan_tab_laporan(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            paket = ROOT / "sample-data/03-makanan-minuman/Data-Keuangan-Bulanan.xlsx"
+            lap = SK / "laporan-analisa/scripts/susun_laporan.py"
+            subprocess.run([sys.executable, str(lap), str(paket), "--out", str(t / "l0.html"), "--json",
+                            str(t / "l.json"), "--diam"], check=True, capture_output=True)
+            (t / "a.json").write_text(json.dumps(ARTIKEL), encoding="utf-8")
+            (t / "rantai.json").write_text(json.dumps({"harga_bahan": "Hipotesis uji </script>"}), encoding="utf-8")
+            r = run("--offline", "--input", t / "a.json", "--bukti", t / "l.json", "--rantai", t / "rantai.json",
+                    "--out-json", t / "b.json")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            p = {x["kode"]: x for x in json.loads((t / "b.json").read_text(encoding="utf-8"))["pemicu"]}
+            self.assertEqual(p["harga_bahan"]["hipotesis_ai"], "Hipotesis uji </script>")
+            self.assertTrue(p["harga_bahan"]["cek_internal"])
+            subprocess.run([sys.executable, str(lap), str(paket), "--out", str(t / "l.html"), "--berita",
+                            str(t / "b.json"), "--diam"], check=True, capture_output=True)
+            html = (t / "l.html").read_text(encoding="utf-8")
+            self.assertIn("tabEksternal", html)
+            self.assertIn("Hipotesis uji <\\/script>", html)  # data tersemat tidak bisa menutup tag script
+
+    def test_rantai_kode_salah_exit_1(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "r.json"
+            p.write_text('{"bukan_pemicu": "x"}', encoding="utf-8")
+            self.assertEqual(run("--offline", "--rantai", p).returncode, 1)
+
     def test_tanpa_berita_exit_2(self):
         self.assertEqual(run("--offline").returncode, 2)
 

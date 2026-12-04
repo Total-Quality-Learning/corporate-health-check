@@ -395,7 +395,32 @@ function tabRumus(){
     <li>${esc(D.meta.versi)} | dibuat ${esc(D.meta.dibuat)}${D.meta.sumber?' | '+esc(D.meta.sumber):''}</li></ul>`;
 }
 
-const TABS = [['ringkasan','Ringkasan',tabRingkasan],['kesehatan','Kesehatan',tabKesehatan],['kas','Arus kas',tabKas],['tren','Tren',tabTren],['lk','Laporan keuangan',tabLK],['ops','Operasional',tabOps],['simulasi','Simulasi Domain, Harga & USD',tabSimulasi],['sdm_emiten','SDM & Emiten',tabSdmEmiten],['rumus','Rumus & data',tabRumus]];
+function tabEksternal(){
+  const B = EK.berita;
+  if (!B) return `<h2>Penyebab: luar atau dalam?</h2><div class="needbox"><b>? Perlu data.</b> Jalankan skill berita-dampak-keuangan lalu susun ulang laporan dengan <code>--berita berita-dampak.json</code>:<br><code>python skills/berita-dampak-keuangan/scripts/berita_dampak.py --industri "..." --daerah "..." --bahan ... --bukti laporan.json --out-json berita-dampak.json</code></div>`;
+  const r = B.ringkasan, KT = {'kuat':['kritis','Kaitan kuat'],'sedang':['waspada','Kaitan sedang'],'belum terlihat di angka':['netral','Belum terlihat di angka']};
+  const link = a => /^https?:\/\//.test(a.url||'') ? `<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.judul)}</a>` : esc(a.judul);
+  const kartu = p => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(p.nama)}</b>${pill(...KT[p.kaitan])}</div>
+    <div class="small muted">${p.jumlah_berita} berita, ${p.berita_tekanan} menyebut tekanan</div>
+    ${Object.keys(p.masalah_terkait).length?`<div style="margin-top:6px"><b>Di angka perusahaan:</b> ${Object.values(p.masalah_terkait).map(esc).join('; ')}</div>`:''}
+    <dl><dt>Rantai dampak</dt><dd>${esc(p.rantai_dampak)}</dd>
+    ${p.hipotesis_ai?`<dt>Hipotesis untuk perusahaan ini ${pill('info','Ditulis AI, perlu dibuktikan')}</dt><dd>${esc(p.hipotesis_ai)}</dd>`:''}
+    <dt>Data internal untuk membuktikan</dt><dd>${p.cek_internal.map(esc).join('; ')}</dd>
+    <dt>Pilihan tindakan</dt><dd>${p.tindakan.map(esc).join('; ')}</dd></dl>
+    <details class="more"><summary>Berita & analisa (${p.berita.length})</summary><ul class="small" style="padding-left:18px">${p.berita.map(a=>`<li>${esc(a.tanggal||'tanpa tanggal')}, ${esc(a.sumber)}: ${link(a)}</li>`).join('')}</ul></details></div>`;
+  const aktif = B.pemicu.filter(p=>p.kaitan!=='belum terlihat di angka'), pantau = B.pemicu.filter(p=>p.kaitan==='belum terlihat di angka');
+  const internal = Object.values(B.masalah_kemungkinan_internal||{});
+  return `<h2>Penyebab: luar atau dalam?</h2>
+    <p class="lead">Berita dan analisa pihak luar dicocokkan dengan indikator yang memburuk. Dasar: ${r.jumlah_berita} berita/analisa, ${esc((B.meta&&B.meta.sumber)||'')}, ${esc((B.meta&&B.meta.dibuat)||'')}.</p>
+    <div class="grid g2"><div class="card"><div class="small muted">Masalah dengan pemicu eksternal</div><div style="font-size:28px;font-weight:700">${r.masalah_ada_pemicu_eksternal} <span class="small muted">dari ${r.masalah_perusahaan}</span></div></div>
+    <div class="card"><div class="small muted">Masalah kemungkinan internal</div><div style="font-size:28px;font-weight:700">${r.masalah_kemungkinan_internal} <span class="small muted">dari ${r.masalah_perusahaan}</span></div></div></div>
+    <h3>Pemicu luar yang sudah terlihat di angka</h3>${aktif.length?`<div class="grid g2">${aktif.map(kartu).join('')}</div>`:'<div class="card">Belum ada pemicu luar yang cocok dengan masalah di angka.</div>'}
+    <h3>Masalah yang kemungkinan dari dalam</h3>${internal.length?`<div class="card"><ul>${internal.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="small muted">Tidak ada berita pemicu luar yang cocok; cari penyebab di proses internal (tab Operasional).</div></div>`:'<div class="card">Tidak ada: semua masalah punya jejak pemicu luar.</div>'}
+    ${pantau.length?`<details class="more"><summary>Risiko luar untuk dipantau (${pantau.length}), belum terlihat di angka</summary><div class="grid g2">${pantau.map(kartu).join('')}</div></details>`:''}
+    <p class="small muted">Berita adalah indikasi, bukan bukti sebab-akibat. Isi artikel berbayar tidak terbaca. Konfirmasi dengan data internal sebelum memutuskan.</p>`;
+}
+
+const TABS = [['ringkasan','Ringkasan',tabRingkasan],['kesehatan','Kesehatan',tabKesehatan],['kas','Arus kas',tabKas],['tren','Tren',tabTren],['lk','Laporan keuangan',tabLK],['ops','Operasional',tabOps],['eksternal','Penyebab luar/dalam',tabEksternal],['simulasi','Simulasi Domain, Harga & USD',tabSimulasi],['sdm_emiten','SDM & Emiten',tabSdmEmiten],['rumus','Rumus & data',tabRumus]];
 
 // =========================================================== SIMULASI HARGA & USD + SDM & EMITEN ===
 const SB = D.simulasi_basis || {samaran: !!(D.meta&&D.meta.samaran), rp: true, kurs_usd_default: 16000, periode: {}};
