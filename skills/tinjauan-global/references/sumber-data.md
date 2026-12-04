@@ -18,7 +18,7 @@ Simbol komoditas mengikuti daftar kurasi World Monitor. Jika simbol tidak tersed
 
 - Setiap pengguna memakai akun World Monitor miliknya sendiri (paket gratis: 5 panggilan data per hari). Lisensi akun gratis bersifat pribadi.
 - Isi datamart global (`datamart/global_monitor.db`) hanya untuk pemakaian sendiri. Jangan menyebarkan, menjual, atau menyalinnya ke repo publik.
-- Skill ini hanya memanggil API World Monitor dan tidak memuat kode World Monitor (berlisensi AGPL-3.0).
+- Skill ini hanya membaca hasil tool MCP World Monitor dan tidak memuat kode World Monitor (berlisensi AGPL-3.0).
 - World Monitor tidak terafiliasi dengan TQ. Nama World Monitor dipakai hanya untuk menyebut sumber data.
 
 ## Batasan

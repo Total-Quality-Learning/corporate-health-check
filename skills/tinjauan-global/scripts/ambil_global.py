@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Ambil indikator global dari World Monitor lalu simpan ke datamart global (SQLite lokal).
+"""Simpan indikator global dari hasil tool MCP World Monitor ke datamart global (SQLite lokal).
 
-Dua jalur pengambilan:
-1. API key (otomatis):   set WORLDMONITOR_API_KEY, lalu
-       python scripts/ambil_global.py --industri garmen --negara ID
-2. Hasil MCP dari AI:    AI memanggil tool World Monitor lewat MCP (login OAuth, tanpa key), menyimpan hasil
-   mentahnya ke satu berkas JSON, lalu skrip ini yang membaca angka secara deterministik:
+World Monitor dipakai lewat konektor MCP dengan akun gratis (login OAuth, tanpa API key). Skrip ini tidak
+menghubungi internet. Alurnya dua langkah:
+1. Rencana: skrip memberi daftar tool dan argumen yang perlu dipanggil (data yang masih segar dilewati,
+   sisa kuota harian diperhitungkan):
+       python scripts/ambil_global.py --industri garmen --negara ID --rencana
+2. Simpan: AI memanggil tool itu lewat MCP, menyimpan hasil mentahnya ke satu berkas JSON, lalu skrip
+   membaca angkanya secara deterministik:
        python scripts/ambil_global.py --industri garmen --negara ID --dari-berkas hasil-mcp.json
 
 Format --dari-berkas: objek {"<nama_tool>": <hasil tool>, ...}. Hasil tool boleh berupa structuredContent
 atau hasil lengkap tools/call ({"content": [{"type": "text", "text": "..."}]}).
 
-Pengaman: skrip hanya memanggil tool akun gratis yang diizinkan, mematuhi batas kuota harian (bawaan 5),
-memakai data datamart yang masih segar tanpa menghabiskan kuota, dan hanya menyimpan angka serta label
-pendek yang lolos validasi. Teks bebas dari sumber luar (berita, ringkasan) tidak pernah disimpan.
+Pengaman: hanya hasil tool baca yang diizinkan yang dibaca, setiap hasil dicatat sebagai pemakaian kuota
+(akun gratis: 5 panggilan per hari), dan hanya angka serta label pendek yang lolos validasi yang disimpan.
+Teks bebas dari sumber luar (berita, ringkasan) tidak pernah disimpan.
 """
 from __future__ import annotations
 
@@ -30,13 +32,39 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import datamart_global as dmg  # noqa: E402
-from wm_klien import GalatWorldMonitor, KlienWorldMonitor, TOOL_DIIZINKAN, isi_hasil_tool  # noqa: E402
 
 KODE_NEGARA_RE = re.compile(r"^[A-Z]{2}$")
 SIMBOL_RE = re.compile(r"^[A-Z0-9]{1,6}(=F)?$")
 LABEL_RISIKO = {"low": "rendah", "normal": "normal", "moderate": "sedang", "medium": "sedang", "elevated": "meningkat",
                 "high": "tinggi", "severe": "sangat tinggi", "critical": "kritis", "unknown": "tidak diketahui"}
 BATAS_BERKAS = 16 * 1024 * 1024
+BATAS_HARIAN_GRATIS = 5
+
+# Tool baca akun gratis World Monitor yang boleh dibaca hasilnya. Hasil tool lain diabaikan.
+TOOL_DIIZINKAN = frozenset({
+    "get_country_macro",
+    "get_market_data",
+    "get_economic_data",
+    "get_price_and_debt_indicators",
+    "get_chokepoint_status",
+    "get_energy_intelligence",
+    "get_mcp_allowance",
+})
+
+
+def isi_hasil_tool(result: Any) -> Any:
+    """Ambil isi data dari hasil tools/call (structuredContent, atau teks JSON di content). None bila gagal."""
+    if not isinstance(result, dict) or result.get("isError"):
+        return None
+    if isinstance(result.get("structuredContent"), dict):
+        return result["structuredContent"]
+    for c in result.get("content") or []:
+        if isinstance(c, dict) and c.get("type") == "text":
+            try:
+                return json.loads(c.get("text") or "")
+            except json.JSONDecodeError:
+                continue
+    return None
 
 
 def angka(v: Any) -> float | None:
@@ -212,62 +240,71 @@ def muat_berkas_mcp(path: Path) -> dict[str, Any]:
         if tool not in TOOL_DIIZINKAN:
             continue
         if isinstance(isi, dict) and "content" in isi and "data" not in isi:
-            try:
-                isi = isi_hasil_tool(isi)
-            except GalatWorldMonitor:
+            isi = isi_hasil_tool(isi)
+            if isi is None:
                 continue
         hasil[tool] = isi
     return hasil
 
 
-def jalankan(industri: str, negara: str, db: Path | None = None, batas_harian: int = 5, paksa: bool = False,
-             dari_berkas: Path | None = None, klien: KlienWorldMonitor | None = None) -> dict[str, Any]:
+def _target_negara(kode: str, negara: str) -> str:
+    return negara if kode.startswith(("makro.", "bbm.")) else "GLOBAL"
+
+
+def rencana_tersisa(industri: str, negara: str, db: Path | None = None, paksa: bool = False,
+                    batas_harian: int = BATAS_HARIAN_GRATIS) -> dict[str, Any]:
+    """Panggilan MCP yang masih perlu: lewati data yang masih segar dan potong sesuai sisa kuota hari ini."""
+    negara = _cek_negara(negara)
+    conn = dmg.koneksi(db)
+    try:
+        terpakai = dmg.kuota_terpakai_hari_ini(conn)
+        sisa = max(0, batas_harian - terpakai)
+        perlu, segar, ditunda = [], [], []
+        for r in rencana_panggilan(industri, negara):
+            if not paksa and r["indikator"] and all(
+                dmg.masih_segar(dmg.nilai_terbaru(conn, k, _target_negara(k, negara))) for k in r["indikator"]
+            ):
+                segar.append(r["kunci"])
+            elif len(perlu) < sisa:
+                perlu.append(r)
+            else:
+                ditunda.append(r["kunci"])
+        return {"ok": True, "industri": industri, "negara": negara, "kuota_terpakai_hari_ini": terpakai,
+                "batas_harian": batas_harian, "panggil": perlu, "segar_di_datamart": segar,
+                "ditunda_kuota_habis": ditunda}
+    finally:
+        conn.close()
+
+
+def _cek_negara(negara: str) -> str:
     negara = negara.strip().upper()
     if not KODE_NEGARA_RE.match(negara):
         raise SystemExit("Kode negara harus 2 huruf ISO, mis. ID.")
+    return negara
+
+
+def jalankan(industri: str, negara: str, db: Path | None, dari_berkas: Path) -> dict[str, Any]:
+    """Baca hasil tool MCP dari berkas dan simpan angkanya ke datamart."""
+    negara = _cek_negara(negara)
+    berkas = muat_berkas_mcp(dari_berkas)
     conn = dmg.koneksi(db)
     langkah = []
     try:
-        berkas = muat_berkas_mcp(dari_berkas) if dari_berkas else None
         for r in rencana_panggilan(industri, negara):
-            target_negara = {k: ("GLOBAL" if not k.startswith(("makro.", "bbm.")) else negara) for k in r["indikator"]}
-            if berkas is None and not paksa and r["indikator"] and all(
-                dmg.masih_segar(dmg.nilai_terbaru(conn, k, target_negara[k])) for k in r["indikator"]
-            ):
-                langkah.append({"panggilan": r["kunci"], "tool": r["tool"], "status": "segar_di_datamart", "memakai_kuota": False})
+            if r["tool"] not in berkas:
+                langkah.append({"panggilan": r["kunci"], "tool": r["tool"], "status": "tidak_ada_di_berkas"})
                 continue
-            if berkas is not None:
-                if r["tool"] not in berkas:
-                    langkah.append({"panggilan": r["kunci"], "tool": r["tool"], "status": "tidak_ada_di_berkas", "memakai_kuota": False})
-                    continue
-                root = berkas[r["tool"]]
-                sumber = "berkas_mcp"
-            else:
-                if dmg.kuota_terpakai_hari_ini(conn) >= batas_harian:
-                    dmg.catat_log(conn, r["tool"], r["argumen"], "dilewati_kuota", False)
-                    langkah.append({"panggilan": r["kunci"], "tool": r["tool"], "status": "dilewati_kuota_habis", "memakai_kuota": False})
-                    continue
-                try:
-                    klien = klien or KlienWorldMonitor()
-                    root = klien.panggil(r["tool"], r["argumen"])
-                except GalatWorldMonitor as e:
-                    dmg.catat_log(conn, r["tool"], r["argumen"], e.kode, e.kode not in ("BUTUH_KEY", "URL_DITOLAK", "TOOL_DITOLAK"), str(e))
-                    langkah.append({"panggilan": r["kunci"], "tool": r["tool"], "status": "gagal", "kode": e.kode, "pesan": str(e)})
-                    if e.kode in ("BUTUH_KEY", "KEY_DITOLAK", "KUOTA_HABIS"):
-                        break
-                    continue
-                sumber = "api"
-            baris = EKSTRAKTOR[r["kunci"]](root, negara, r["simbol"])
+            baris = EKSTRAKTOR[r["kunci"]](berkas[r["tool"]], negara, r["simbol"])
             baris = [b for b in baris if b[0] in r["indikator"]]
             for kode, neg, periode, nilai, teks, ubah, basi in baris:
                 dmg.simpan_nilai(conn, kode, neg, periode, nilai, teks, ubah, basi)
             conn.commit()
-            dmg.catat_log(conn, r["tool"], r["argumen"], "ok", sumber == "api", f"{len(baris)} nilai dari {sumber}")
-            langkah.append({"panggilan": r["kunci"], "tool": r["tool"], "status": "ok", "sumber": sumber,
-                            "memakai_kuota": sumber == "api", "jumlah_nilai": len(baris),
+            # Setiap hasil tool berarti satu panggilan data MCP dari kuota akun gratis pengguna.
+            dmg.catat_log(conn, r["tool"], r["argumen"], "ok", True, f"{len(baris)} nilai dari berkas MCP")
+            langkah.append({"panggilan": r["kunci"], "tool": r["tool"], "status": "ok", "jumlah_nilai": len(baris),
                             "perlu_data": [k for k in r["indikator"] if k not in {b[0] for b in baris}]})
         return {"ok": True, "industri": industri, "negara": negara, "db": str(db or dmg.default_db_path()),
-                "kuota_terpakai_hari_ini": dmg.kuota_terpakai_hari_ini(conn), "batas_harian": batas_harian, "langkah": langkah}
+                "kuota_terpakai_hari_ini": dmg.kuota_terpakai_hari_ini(conn), "langkah": langkah}
     finally:
         conn.close()
 
@@ -275,26 +312,27 @@ def jalankan(industri: str, negara: str, db: Path | None = None, batas_harian: i
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser(description="Ambil indikator global World Monitor ke datamart global")
+    ap = argparse.ArgumentParser(description="Simpan indikator global World Monitor (hasil MCP) ke datamart global")
     ap.add_argument("--industri", default="umum", choices=list(dmg.muat_peta()["industri"]))
     ap.add_argument("--negara", default="ID", help="Kode negara ISO alpha-2 basis operasi (bawaan: ID)")
     ap.add_argument("--db", type=Path, help="Lokasi datamart (bawaan: datamart/global_monitor.db)")
-    ap.add_argument("--batas-harian", type=int, default=5, help="Batas panggilan World Monitor per hari UTC (akun gratis: 5)")
-    ap.add_argument("--paksa", action="store_true", help="Ambil ulang walau data di datamart masih segar")
-    ap.add_argument("--dari-berkas", type=Path, help="Baca hasil tool MCP yang disimpan AI (tanpa API key)")
-    ap.add_argument("--rencana", action="store_true", help="Tampilkan rencana panggilan tanpa memanggil apa pun")
-    ap.add_argument("--out", type=Path, help="Simpan ringkasan pengambilan ke JSON")
+    ap.add_argument("--rencana", action="store_true", help="Tampilkan tool MCP yang perlu dipanggil (tanpa menghubungi apa pun)")
+    ap.add_argument("--paksa", action="store_true", help="Dengan --rencana: sertakan juga data yang masih segar")
+    ap.add_argument("--batas-harian", type=int, default=BATAS_HARIAN_GRATIS, help="Batas panggilan data MCP per hari UTC (akun gratis: 5)")
+    ap.add_argument("--dari-berkas", type=Path, help="Berkas JSON hasil tool MCP yang disimpan AI")
+    ap.add_argument("--out", type=Path, help="Simpan ringkasan ke JSON")
     a = ap.parse_args(argv)
     if a.rencana:
-        print(json.dumps(rencana_panggilan(a.industri, a.negara.upper()), ensure_ascii=False, indent=1))
-        return 0
-    hasil = jalankan(a.industri, a.negara, a.db, max(0, a.batas_harian), a.paksa, a.dari_berkas)
+        hasil = rencana_tersisa(a.industri, a.negara, a.db, a.paksa, max(0, a.batas_harian))
+    elif a.dari_berkas:
+        hasil = jalankan(a.industri, a.negara, a.db, a.dari_berkas)
+    else:
+        ap.error("Pilih --rencana (daftar tool MCP yang perlu dipanggil) atau --dari-berkas hasil-mcp.json.")
     teks = json.dumps(hasil, ensure_ascii=False, indent=1)
     if a.out:
         a.out.write_text(teks, encoding="utf-8")
     print(teks)
-    gagal_total = all(l["status"] == "gagal" for l in hasil["langkah"]) and hasil["langkah"]
-    return 3 if gagal_total else 0
+    return 0
 
 
 if __name__ == "__main__":
