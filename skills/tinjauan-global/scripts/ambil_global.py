@@ -24,7 +24,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Optional, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -66,7 +66,7 @@ def _data(root: Any) -> tuple[dict[str, Any], bool, Any]:
     return d, bool(root.get("stale")), root.get("cached_at")
 
 
-Baris = tuple[str, str, str, float | None, str | None, float | None, bool]
+Baris = Tuple[str, str, str, Optional[float], Optional[str], Optional[float], bool]
 
 
 def ekstrak_makro(root: Any, negara: str, _: list[str]) -> list[Baris]:
