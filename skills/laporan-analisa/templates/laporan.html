@@ -160,7 +160,12 @@ window.__LAPORAN__ = /*__DATA__*/null;
 </script>
 <script>
 (function(){
-const D = window.__LAPORAN__;
+// Teks dari data (nama perusahaan, datamart, berkas unggahan, API) tidak boleh menjadi tag HTML.
+// Hanya "<" yang membuka tag (diikuti huruf, /, !, ?) yang dinetralkan, sehingga teks ambang seperti "< 24,0%" tetap utuh.
+const bersihkan = o => typeof o === 'string' ? o.replace(/<(?=[A-Za-z\/!?])/g,'&lt;')
+  : Array.isArray(o) ? o.map(bersihkan)
+  : (o && typeof o === 'object') ? Object.fromEntries(Object.entries(o).map(([k,v])=>[bersihkan(k), bersihkan(v)])) : o;
+const D = bersihkan(window.__LAPORAN__);
 const TP = D.tampilan || {};
 const S = {p:'month', c:'yoy', tab:'ringkasan', g: TP.cerita || 'narasi', perhatian:false};
 const $ = s => document.querySelector(s);
@@ -1002,7 +1007,7 @@ function bindInteractive(){
         ? customUrl + (customUrl.includes('?')?'&':'?') + 'industri='+encodeURIComponent(qInd)+'&wilayah='+encodeURIComponent(SIM.sdmWilayah)+'&skala_usaha='+encodeURIComponent(SIM.sdmSkala)
         : '/api/datamart/gaji?industri='+encodeURIComponent(qInd)+'&wilayah='+encodeURIComponent(SIM.sdmWilayah)+'&skala='+encodeURIComponent(SIM.sdmSkala)+'&fallback_api=1';
       const resp = await fetch(target);
-      const data = await resp.json();
+      const data = bersihkan(await resp.json());
       const bn = data.benchmark || data.data || (data.porsi_gaji_pendapatan_median!=null?data:null);
       if (bn){
         SIM.sdmCustomBench = bn;
@@ -1011,7 +1016,7 @@ function bindInteractive(){
         SIM.sdmApiMsg = data.pesan || 'Tidak ditemukan data cocok di API. Tambahkan lewat datamart_gaji.py impor atau Portal Tab 6.';
       }
     } catch(err){
-      SIM.sdmApiMsg = 'API tidak terjangkau dari mode file lokal ('+err.message+'). Jalankan Portal Web (python tools/portal_peserta.py) atau muat benchmark-gaji.json.';
+      SIM.sdmApiMsg = 'API tidak terjangkau dari mode file lokal ('+bersihkan(err.message)+'). Jalankan Portal Web (python tools/portal_peserta.py) atau muat benchmark-gaji.json.';
     }
     updateSdmOut();
   };
@@ -1021,7 +1026,7 @@ function bindInteractive(){
     const rd = new FileReader();
     rd.onload = ()=>{
       try {
-        const j = JSON.parse(rd.result);
+        const j = bersihkan(JSON.parse(rd.result));
         if (j.sdm && j.sdm.total_kini) SIM.sdmKaryawan = j.sdm.total_kini;
         if (j.sdm && j.sdm.total_lalu) SIM.sdmKaryawanLalu = j.sdm.total_lalu;
         if (j.produktivitas && j.produktivitas.total_biaya_sdm_juta!=null) SIM.sdmBiayaTahunan = j.produktivitas.total_biaya_sdm_juta;
@@ -1030,9 +1035,9 @@ function bindInteractive(){
           if (j.gaji_perusahaan.biaya_gaji_tahunan_juta!=null) SIM.sdmBiayaTahunan = j.gaji_perusahaan.biaya_gaji_tahunan_juta;
         }
         if (j.pencarian_datamart_api && j.pencarian_datamart_api.benchmark) SIM.sdmCustomBench = j.pencarian_datamart_api.benchmark;
-        SIM.sdmApiMsg = 'Data SDM/Benchmark berhasil dimuat dari ' + file.name + '.';
+        SIM.sdmApiMsg = 'Data SDM/Benchmark berhasil dimuat dari ' + bersihkan(file.name) + '.';
         render();
-      } catch(err){ SIM.sdmApiMsg = 'Gagal membaca JSON: ' + err.message; updateSdmOut(); }
+      } catch(err){ SIM.sdmApiMsg = 'Gagal membaca JSON: ' + bersihkan(err.message); updateSdmOut(); }
     };
     rd.readAsText(file);
   };
@@ -1042,13 +1047,13 @@ function bindInteractive(){
     const rd = new FileReader();
     rd.onload = ()=>{
       try {
-        const j = JSON.parse(rd.result);
+        const j = bersihkan(JSON.parse(rd.result));
         const src = j.emiten || j.rows || [];
         if (Array.isArray(src)) SIM.emitenRows = src.map(x=>({kode:x.kode||x.name||'-', nama:x.nama||x.description||'', gm:x.gm??x.gross_margin_fy??null, om:x.om??x.operating_margin_fy??null, nm:x.nm??x.net_margin_fy??null, roe:x.roe??x.return_on_equity_fy??null, cr:x.cr??x.current_ratio_fy??null, der:x.der??x.debt_to_equity_fy??null}));
         else if (src && typeof src === 'object') SIM.emitenRows = Object.entries(src).map(([k,v])=>({kode:k, nama:v.description||'', gm:v.gross_margin_fy??null, om:v.operating_margin_fy??null, nm:v.net_margin_fy??null, roe:v.return_on_equity_fy??null, cr:v.current_ratio_fy??null, der:v.debt_to_equity_fy??null}));
-        SIM.emitenMsg = 'Berhasil memuat ' + SIM.emitenRows.length + ' emiten dari ' + file.name + '.';
+        SIM.emitenMsg = 'Berhasil memuat ' + SIM.emitenRows.length + ' emiten dari ' + bersihkan(file.name) + '.';
         updateEmitenOut();
-      } catch(err){ SIM.emitenMsg = 'Gagal membaca JSON emiten: ' + err.message; updateEmitenOut(); }
+      } catch(err){ SIM.emitenMsg = 'Gagal membaca JSON emiten: ' + bersihkan(err.message); updateEmitenOut(); }
     };
     rd.readAsText(file);
   };
@@ -1057,7 +1062,7 @@ function bindInteractive(){
     const kode = ($('#em-m-kode').value||'').trim().toUpperCase();
     if (!kode) return;
     const numOrNull = id => { const s=($(id).value||'').trim(); return s===''?null:Number(s); };
-    SIM.emitenRows.push({kode, nama:($('#em-m-nama').value||'').trim()||kode, gm:numOrNull('#em-m-gm'), om:numOrNull('#em-m-om'), nm:numOrNull('#em-m-nm'), roe:numOrNull('#em-m-roe'), cr:numOrNull('#em-m-cr'), der:numOrNull('#em-m-der')});
+    SIM.emitenRows.push({kode: bersihkan(kode), nama: bersihkan(($('#em-m-nama').value||'').trim()||kode), gm:numOrNull('#em-m-gm'), om:numOrNull('#em-m-om'), nm:numOrNull('#em-m-nm'), roe:numOrNull('#em-m-roe'), cr:numOrNull('#em-m-cr'), der:numOrNull('#em-m-der')});
     SIM.emitenMsg = 'Emiten ' + kode + ' ditambahkan ke perbandingan (input manual di browser).';
     ['#em-m-kode','#em-m-nama','#em-m-gm','#em-m-om','#em-m-nm','#em-m-roe','#em-m-cr','#em-m-der'].forEach(id=>{ const el=$(id); if(el) el.value=''; });
     updateEmitenOut();
@@ -1078,11 +1083,11 @@ function bindInteractive(){
   if (btnEmFetch) btnEmFetch.onclick = async ()=>{
     const rawKode = ($('#em-fetch-kode').value||'').trim();
     if (!rawKode) return;
-    const kodeList = rawKode.toUpperCase().split(/[\s,;]+/).map(k=>k.replace(/^IDX:/,'')).filter(Boolean);
+    const kodeList = bersihkan(rawKode.toUpperCase().split(/[\s,;]+/).map(k=>k.replace(/^IDX:/,'')).filter(Boolean));
     SIM.emitenMsg = 'Menarik data emiten ' + kodeList.join(', ') + '...'; updateEmitenOut();
     try {
       const resp = await fetch('/api/emiten', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'bandingkan', kode: kodeList.join(' ')})});
-      const data = await resp.json();
+      const data = bersihkan(await resp.json());
       if (!resp.ok || !data.ok) throw new Error(data.error || 'Gagal menarik emiten');
       const list = (data.data && data.data.emiten) || [];
       SIM.emitenRows = list.map(x=>({kode:x.kode, nama:x.nama||'', gm:x.gm, om:x.om, nm:x.nm, roe:x.roe, cr:x.cr, der:x.der}));

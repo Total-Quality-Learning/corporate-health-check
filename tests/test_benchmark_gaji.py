@@ -401,7 +401,8 @@ class BenchmarkGajiTest(unittest.TestCase):
                 return resp.status, json.loads(resp.read().decode("utf-8"))
 
         try:
-            with mock.patch.dict(os.environ, {"CHC_DATAMART_GAJI_DB": str(db)}):
+            # API kustom dari peserta dimatikan bawaan (cegah SSRF); tes ini menyalakannya secara sadar.
+            with mock.patch.dict(os.environ, {"CHC_DATAMART_GAJI_DB": str(db), "PORTAL_IZINKAN_API_KUSTOM": "1"}):
                 # 1. Info fitur & template
                 st, info = req("GET", "/api/info")
                 self.assertEqual(st, 200)

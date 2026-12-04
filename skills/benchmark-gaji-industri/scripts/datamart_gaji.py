@@ -887,10 +887,16 @@ def ekspor_datamart(out_path: Path, db_path: Path | None = None) -> dict[str, An
                 "gaji_per_karyawan_bulan_min_jt", "gaji_per_karyawan_bulan_median_jt", "gaji_per_karyawan_bulan_max_jt",
                 "pendapatan_per_karyawan_tahun_median_jt", "sumber", "status_verifikasi", "catatan",
             ]
+            def _aman_csv(v: Any) -> Any:
+                # Cegah formula injection: teks yang diawali = + - @ akan dieksekusi Excel saat CSV dibuka.
+                if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
+                    return "'" + v
+                return v
+
             with out_path.open("w", encoding="utf-8", newline="") as f:
                 w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
                 w.writeheader()
-                w.writerows(rows)
+                w.writerows({k: _aman_csv(v) for k, v in r.items()} for r in rows)
             return {"ok": True, "out": str(out_path), "format": "csv", "jumlah": len(rows)}
 
         payload = {
