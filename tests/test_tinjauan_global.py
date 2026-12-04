@@ -1,4 +1,4 @@
-"""Uji skill tinjauan-global: datamart global, rencana MCP dengan penjaga kuota, penyaring hasil MCP, dan analisa."""
+"""Uji skill tinjauan-global: sumber terbuka tanpa akun, snapshot bawaan, datamart global, jalur MCP opsional, dan analisa."""
 from __future__ import annotations
 
 import contextlib
@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SK = ROOT / "skills" / "tinjauan-global"
@@ -19,6 +20,7 @@ sys.path.insert(0, str(SK / "scripts"))
 import ambil_global as ag  # noqa: E402
 import analisa_global as an  # noqa: E402
 import datamart_global as dmg  # noqa: E402
+import sumber_terbuka as st  # noqa: E402
 
 HASIL_MCP = {
     "get_country_macro": {"cached_at": "2026-12-01T00:00:00Z", "stale": False, "data": {
@@ -47,8 +49,12 @@ class DasarDatamart(unittest.TestCase):
         self.db = Path(self.tmp.name) / "global.db"
         self.berkas = Path(self.tmp.name) / "hasil-mcp.json"
         self.berkas.write_text(json.dumps(HASIL_MCP), encoding="utf-8")
+        # Uji jalur MCP terpisah dari snapshot bawaan agar hasilnya tidak bergantung isi snapshot terbaru.
+        self._snap = mock.patch.object(dmg, "SNAPSHOT_PATH", Path(self.tmp.name) / "tidak-ada.json")
+        self._snap.start()
 
     def tearDown(self):
+        self._snap.stop()
         self.tmp.cleanup()
 
     def isi(self):
@@ -141,7 +147,9 @@ class Analisa(DasarDatamart):
         conn = dmg.koneksi(self.db)
         try:
             lama = dmg.sekarang() - timedelta(days=3)
-            dmg.simpan_nilai(conn, "komoditas.BZ=F", "GLOBAL", "2026-12-01", 70.0, waktu=lama)
+            dmg.simpan_nilai(conn, "komoditas.BZ=F", "GLOBAL", "2026-12-01", 70.0, waktu=lama, sumber=ag.SUMBER_WM)
+            # Sumber lain (satuan berbeda) tidak boleh dipakai sebagai pembanding.
+            dmg.simpan_nilai(conn, "komoditas.BZ=F", "GLOBAL", "2026-12-02", 1.0, waktu=lama, sumber=st.SUMBER["komoditas"])
             conn.commit()
         finally:
             conn.close()
@@ -162,9 +170,132 @@ class TidakDiPortal(unittest.TestCase):
         self.assertIn("skills/tinjauan-global", abaikan)
         self.assertIn("datamart", abaikan)
 
-    def test_konfigurasi_mcp_resmi(self):
-        cfg = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["mcpServers"]["worldmonitor"]["url"], "https://worldmonitor.app/mcp")
+    def test_tidak_ada_konfigurasi_mcp_wajib(self):
+        # Peserta tidak boleh disodori dialog persetujuan atau login MCP saat membuka repo.
+        self.assertFalse((ROOT / ".mcp.json").exists())
+
+
+def _pink_xlsx(path: Path) -> bytes:
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.active.title = "AFOSHEET"
+    ws = wb.create_sheet("Monthly Prices")
+    ws.append(["World Bank Commodity Price Data (The Pink Sheet)"])
+    ws.append([])
+    ws.append([])
+    ws.append(["Updated on December 02, 2026"])
+    ws.append([None, "Crude oil, Brent", "Cotton, A Index", "Copper"])
+    ws.append([None, "($/bbl)", "($/kg)", "($/mt)"])
+    ws.append(["2026M10", 80, 2.0, "\u2026"])
+    ws.append(["2026M11", 88, 1.9, 9000])
+    wb.save(path)
+    return path.read_bytes()
+
+
+class SumberTerbuka(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = Path(self.tmp.name) / "g.db"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_pengurai_world_bank(self):
+        raw = json.dumps([{"page": 1}, [
+            {"indicator": {"id": "FP.CPI.TOTL.ZG"}, "date": "2025", "value": 1.91},
+            {"indicator": {"id": "NY.GDP.MKTP.KD.ZG"}, "date": "2025", "value": None},
+            {"indicator": {"id": "XX.TIDAK.DIKENAL"}, "date": "2025", "value": 9},
+            {"indicator": {"id": "BN.CAB.XOKA.GD.ZS"}, "date": "<script>", "value": -0.1},
+        ]]).encode()
+        b = st.urai_worldbank(raw, "ID")
+        self.assertEqual([(x["kode"], x["periode"], x["nilai"]) for x in b], [("makro.inflasi_pct", "2025", 1.91)])
+
+    def test_pengurai_pink_sheet_tanpa_openpyxl(self):
+        raw = _pink_xlsx(Path(self.tmp.name) / "pink.xlsx")
+        b = {x["kode"]: x for x in st.urai_pink(raw, ["BZ=F", "CT=F", "HG=F", "ALI=F"])}
+        self.assertEqual(b["komoditas.BZ=F"]["periode"], "2026-11")
+        self.assertAlmostEqual(b["komoditas.BZ=F"]["perubahan_pct"], 10.0)
+        self.assertEqual(b["komoditas.CT=F"]["satuan"], "USD/kg")
+        self.assertIsNone(b["komoditas.HG=F"]["perubahan_pct"])  # bulan lalu bukan angka
+        self.assertNotIn("komoditas.ALI=F", b)  # kolom tidak ada: tidak ditebak
+        self.assertEqual(st.cari_tautan_pink(b'<a href="https://thedocs.worldbank.org/en/doc/abc-0050012026/related/CMO-Historical-Data-Monthly.xlsx">'),
+                         "https://thedocs.worldbank.org/en/doc/abc-0050012026/related/CMO-Historical-Data-Monthly.xlsx")
+        self.assertIsNone(st.cari_tautan_pink(b'<a href="https://evil.example/CMO-Historical-Data-Monthly.xlsx">'))
+
+    def test_pengurai_fao_dan_portwatch(self):
+        fao = st.urai_fao(b"FAO Food Price Index\nDate,Food Price Index,Meat\n,,\n2026-10,133.7,1\n2026-11,132.0,1\n")[0]
+        self.assertEqual((fao["periode"], fao["nilai"]), ("2026-11", 132.0))
+        self.assertAlmostEqual(fao["perubahan_pct"], (132.0 / 133.7 - 1) * 100)
+        self.assertEqual(st.urai_fao(b"x\nJan-18,168.4\nFeb-18,171.0\n")[0]["periode"], "2018-02")
+        fitur = [{"attributes": {"date": f"2026-11-{d:02d}", "n_total": 200 if d > 14 else 250}} for d in range(1, 22)]
+        sel = {x["kode"]: x for x in st.urai_portwatch(json.dumps({"features": fitur}).encode())}
+        self.assertEqual(sel["selat.malaka.transit"]["periode"], "2026-11-21")
+        self.assertEqual(sel["selat.malaka.transit"]["nilai"], 200.0)
+        self.assertAlmostEqual(sel["selat.malaka.perubahan_mingguan_pct"]["nilai"], -20.0)  # 200 vs 250
+
+    def test_hanya_alamat_resmi(self):
+        for url in ("https://evil.example/x", "http://api.worldbank.org/v2", "https://api.worldbank.org.evil.example/",
+                    "https://u:p@api.worldbank.org/", "https://api.worldbank.org:8443/"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                st.unduh(url)
+
+    def test_offline_tidak_galat_dan_tetap_ada_angka(self):
+        def putus(*_a, **_k):
+            raise st.TidakTerjangkau("tidak ada internet")
+
+        with mock.patch.dict(st.PENGAMBIL, {k: putus for k in st.PENGAMBIL}):
+            h = an.susun("garmen", "ID", self.db, None, perbarui=True)
+        status = [l["status"] for l in h["pembaruan"]]
+        self.assertIn(status[0], ("tidak_terjangkau", "segar_di_datamart"))
+        terisi = {i["kode"] for i in h["indikator"] if i["status"] != "PERLU DATA"}
+        self.assertTrue({"makro.inflasi_pct", "komoditas.CT=F", "selat.malaka.transit"} <= terisi, terisi)
+        self.assertEqual(set(h["perlu_data"]), {"Harga BBM", "Tingkat risiko Selat Malaka"})
+
+    def test_pembaruan_disimpan_dengan_sumber_dan_satuan(self):
+        baris = [{"kode": "komoditas.CT=F", "negara": "GLOBAL", "periode": "2099-01", "nilai": 2.5, "perubahan_pct": 12.0,
+                  "satuan": "USD/kg", "sumber": st.SUMBER["komoditas"]}]
+        with mock.patch.dict(st.PENGAMBIL, {k: (lambda *a, **k: baris) for k in st.PENGAMBIL}):
+            conn = dmg.koneksi(self.db)
+            try:
+                langkah = st.perbarui(conn, "garmen", "ID", paksa=True)
+            finally:
+                conn.close()
+        self.assertTrue(all(l["status"] == "ok" for l in langkah), langkah)
+        h = an.susun("garmen", "ID", self.db, None)
+        kapas = next(i for i in h["indikator"] if i["kode"] == "komoditas.CT=F")
+        self.assertEqual((kapas["nilai"], kapas["satuan"], kapas["status"]), (2.5, "USD/kg", "Kritis"))
+        self.assertEqual(kapas["sumber_asli"], st.SUMBER["komoditas"])
+
+    def test_snapshot_bawaan_lengkap_dan_bersih(self):
+        snap = json.loads((SK / "references" / "snapshot-global.json").read_text(encoding="utf-8"))
+        peta = dmg.muat_peta()
+        kode = {b["kode"] for b in snap["nilai"]}
+        wajib = set(st.MAKRO_WB) | {f"komoditas.{s}" for s in st.KOMODITAS_PINK} | {
+            "pangan.fao_ffpi", "selat.malaka.transit", "selat.malaka.perubahan_mingguan_pct"}
+        self.assertEqual(kode, wajib)
+        self.assertTrue(kode <= set(peta["indikator"]))
+        for b in snap["nilai"]:
+            self.assertIsInstance(b["nilai"], (int, float))
+            self.assertNotIn("World Monitor", b["sumber"])  # data berlisensi pribadi tidak ikut repo
+        conn = dmg.koneksi(self.db)
+        try:
+            self.assertEqual(dmg.isi_snapshot(conn), len(snap["nilai"]))
+            self.assertEqual(dmg.isi_snapshot(conn), 0)  # tidak menggandakan
+        finally:
+            conn.close()
+
+    def test_cli_offline_satu_perintah(self):
+        out_md = Path(self.tmp.name) / "tg.md"
+        r = subprocess.run([sys.executable, str(SK / "scripts" / "analisa_global.py"), "--industri", "makanan",
+                            "--db", str(self.db), "--offline", "--out-md", str(out_md)],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        md = out_md.read_text(encoding="utf-8")
+        self.assertIn("Indeks Harga Pangan FAO", md)
+        self.assertIn("Disusun dengan TQ Board Insight | totalquality.co.id", md)
+        for c in ("\u2014", "\u2013", "\u00b7", "\u2026", "\u00b1"):
+            self.assertNotIn(c, md)
 
 
 if __name__ == "__main__":

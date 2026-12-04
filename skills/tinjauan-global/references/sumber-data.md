@@ -1,28 +1,32 @@
 # Sumber Data, Lisensi, dan Batasan
 
-## Sumber
+## Sumber utama (terbuka, tanpa akun, tanpa API key)
 
-World Monitor (https://www.worldmonitor.app) adalah agregator data global. Angka yang dipakai skill ini berasal dari sumber asli berikut, yang dicantumkan di setiap baris keluaran:
+| Indikator | Sumber | Frekuensi | Masa berlaku di datamart |
+|---|---|---|---|
+| Inflasi, pertumbuhan PDB, neraca transaksi berjalan | World Bank, World Development Indicators (API) | Tahunan | 30 hari |
+| Brent, kapas, tembaga, aluminium, gula, gandum | World Bank, Commodity Price Data (Pink Sheet) | Bulanan | 7 hari |
+| Indeks Harga Pangan | FAO Food Price Index | Bulanan | 7 hari |
+| Lalu lintas Selat Malaka | IMF PortWatch (data AIS kapal) | Harian | 1 hari |
 
-| Indikator | Sumber asli | Masa berlaku di datamart |
-|---|---|---|
-| Inflasi, pertumbuhan PDB, neraca berjalan | IMF World Economic Outlook | 30 hari |
-| Brent, kapas, tembaga, aluminium, gula, gandum | Bursa berjangka (ICE, COMEX, CBOT) | 6 jam |
-| Harga BBM per negara | Data harga BBM yang dihimpun World Monitor | 7 hari |
-| Lalu lintas dan risiko Selat Malaka | Data AIS kapal | 6 jam |
-| Indeks Harga Pangan | FAO | 30 hari |
+Skill membawa **snapshot bawaan** (`references/snapshot-global.json`) berisi angka terakhir dari sumber di atas, sehingga langsung jalan walau tanpa internet. Bila internet tersedia dan data sudah lewat masa berlaku, skrip memperbaruinya otomatis. Pengelola repo memperbarui snapshot dengan `python scripts/sumber_terbuka.py --tulis-snapshot`.
 
-Simbol komoditas mengikuti daftar kurasi World Monitor. Jika simbol tidak tersedia, indikatornya ditandai **PERLU DATA**, tidak ditebak.
+Satuan komoditas mengikuti Pink Sheet (USD/barel, USD/kg, USD/ton). Lalu lintas Selat Malaka adalah rata-rata 7 hari terakhir, dan perubahannya dibanding rata-rata 7 hari sebelumnya.
+
+## Sumber tambahan (opsional): World Monitor
+
+Bila World Monitor sudah tersambung sebagai MCP (lihat `hubungkan-mcp.md`), skill bisa menambah harga BBM per negara dan tingkat risiko Selat Malaka. Tanpa itu, kedua indikator ditandai **PERLU DATA**. World Monitor memakai harga kontrak berjangka dengan satuan berbeda (misalnya sen USD/lb), sehingga perubahan hanya dibandingkan dengan data dari sumber yang sama.
 
 ## Lisensi dan pemakaian
 
-- Setiap pengguna memakai akun World Monitor miliknya sendiri (paket gratis: 5 panggilan data per hari). Lisensi akun gratis bersifat pribadi.
-- Isi datamart global (`datamart/global_monitor.db`) hanya untuk pemakaian sendiri. Jangan menyebarkan, menjual, atau menyalinnya ke repo publik.
-- Skill ini hanya membaca hasil tool MCP World Monitor dan tidak memuat kode World Monitor (berlisensi AGPL-3.0).
-- World Monitor tidak terafiliasi dengan TQ. Nama World Monitor dipakai hanya untuk menyebut sumber data.
+- Data World Bank (WDI dan Pink Sheet) berlisensi CC BY 4.0: boleh dipakai dan dibagikan dengan menyebut sumber.
+- FAO Food Price Index dan IMF PortWatch dipakai dengan menyebut sumber sesuai ketentuan masing-masing.
+- Setiap keluaran mencantumkan sumber dan periode tiap angka.
+- World Monitor (opsional) memakai akun milik pengguna sendiri dengan lisensi pribadi. Data dari World Monitor tidak dimasukkan ke snapshot bawaan.
+- Skill ini tidak memuat kode World Monitor (berlisensi AGPL-3.0). World Bank, FAO, IMF, dan World Monitor tidak terafiliasi dengan TQ.
 
 ## Batasan
 
-- Data makro IMF bersifat tahunan dan merupakan angka nasional, bukan angka daerah. Untuk angka daerah, gunakan skill kondisi-ekonomi-daerah.
-- Perubahan harga dihitung dari data sebelumnya di datamart. Pada pengambilan pertama, perubahan memakai angka dari sumber (bila ada) atau ditandai sebagai Info.
+- Data makro bersifat tahunan dan nasional, bukan angka daerah. Untuk angka daerah, gunakan skill kondisi-ekonomi-daerah.
+- Harga komoditas Pink Sheet adalah rata-rata bulanan, bukan harga hari ini.
 - Kaitan ke laporan keuangan adalah hipotesis. Laporan keuangan menunjukkan gejala; penyebab pastinya butuh data operasional.

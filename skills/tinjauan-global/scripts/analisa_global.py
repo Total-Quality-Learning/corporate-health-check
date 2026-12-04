@@ -4,9 +4,12 @@
 Semua status dihitung dengan ambang tetap di skrip ini. Kaitan ke perusahaan ditulis sebagai hipotesis,
 karena laporan keuangan saja tidak bisa membuktikan penyebab.
 
+Tanpa pemasangan apa pun: skrip memuat snapshot bawaan, lalu (bila ada internet) memperbarui datamart dari
+sumber terbuka World Bank, FAO, dan IMF PortWatch. Tanpa internet, analisa tetap jalan dari snapshot.
+
 Pemakaian:
     python scripts/analisa_global.py --industri garmen --negara ID [--rasio rasio.json|laporan.json] \
-        --out-json tinjauan-global.json --out-md tinjauan-global.md
+        --out-json tinjauan-global.json --out-md tinjauan-global.md [--offline]
 """
 from __future__ import annotations
 
@@ -21,13 +24,15 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import datamart_global as dmg  # noqa: E402
+import sumber_terbuka as terbuka  # noqa: E402
 
 FOOTER = "Disusun dengan TQ Board Insight | totalquality.co.id"
 DISCLAIMER = (
-    "Data global diambil lewat World Monitor (agregator pihak ketiga) memakai akun pengguna sendiri. "
-    "Sumber asli tiap angka dicantumkan. Verifikasi angka penting ke sumber resmi (BPS, Bank Indonesia, IMF, FAO) "
+    "Data global dari sumber terbuka (World Bank, FAO, IMF PortWatch), dan dari World Monitor bila tersambung. "
+    "Sumber dan periode tiap angka dicantumkan. Verifikasi angka penting ke sumber resmi (BPS, Bank Indonesia) "
     "sebelum mengambil keputusan. Alat bantu analisis, bukan nasihat investasi."
 )
+HANYA_WM = ("bbm.harga", "selat.malaka.tingkat_risiko")
 AMAN, PERHATIAN, KRITIS, PERLU = "Aman", "Perlu perhatian", "Kritis", "PERLU DATA"
 
 
@@ -109,7 +114,7 @@ def nilai_status(kode: str, nilai: float | None, teks: str | None, ubah: float |
             return AMAN, "lalu lintas kapal relatif normal"
         return (PERHATIAN, "lalu lintas kapal turun, lead time impor bisa memanjang") if nilai > -30 else (KRITIS, "lalu lintas kapal turun tajam")
     if kode == "selat.malaka.transit":
-        return ("Info", "jumlah kapal hari ini, dibaca bersama perubahan mingguan") if nilai is not None else (PERLU, "")
+        return ("Info", "jumlah kapal per hari, dibaca bersama perubahan mingguan") if nilai is not None else (PERLU, "")
     if kode.startswith(("komoditas.", "bbm.", "pangan.")):
         if ubah is None:
             return ("Info", "belum ada pembanding, ambil lagi di hari lain untuk melihat arah") if nilai is not None else (PERLU, "")
@@ -122,7 +127,7 @@ def nilai_status(kode: str, nilai: float | None, teks: str | None, ubah: float |
     return PERLU, ""
 
 
-def susun(industri: str, negara: str, db: Path | None, rasio: Path | None) -> dict[str, Any]:
+def susun(industri: str, negara: str, db: Path | None, rasio: Path | None, perbarui: bool = False) -> dict[str, Any]:
     peta = dmg.muat_peta()
     ind = peta["industri"][industri]
     kode_list = [k for k, v in peta["indikator"].items()
@@ -130,23 +135,29 @@ def susun(industri: str, negara: str, db: Path | None, rasio: Path | None) -> di
     profil = baca_profil(rasio) if rasio else None
     conn = dmg.koneksi(db)
     indikator = []
+    pembaruan: list[dict[str, Any]] = []
     try:
+        dmg.isi_snapshot(conn)
+        if perbarui:
+            pembaruan = terbuka.perbarui(conn, industri, negara)
         for kode in kode_list:
             info = peta["indikator"][kode]
             neg = negara if kode.startswith(("makro.", "bbm.")) else "GLOBAL"
             b = dmg.nilai_terbaru(conn, kode, neg)
             if not b:
+                alasan = ("hanya tersedia lewat World Monitor MCP (opsional)" if kode in HANYA_WM
+                          else "belum ada di datamart global")
                 indikator.append({"kode": kode, "nama": info["nama"], "satuan": info["satuan"], "sumber_asli": info["sumber_asli"],
-                                  "saluran": info["saluran"], "status": PERLU, "alasan": "belum ada di datamart global"})
+                                  "saluran": info["saluran"], "status": PERLU, "alasan": alasan})
                 continue
             ubah = b["perubahan_pct"]
-            sebelum = dmg.nilai_sebelumnya(conn, kode, neg, b["periode"])
+            sebelum = dmg.nilai_sebelumnya(conn, kode, neg, b["periode"], b.get("sumber"))
             if sebelum and sebelum.get("nilai") and b["nilai"] is not None:
                 ubah = (b["nilai"] / sebelum["nilai"] - 1.0) * 100.0
             st, alasan = nilai_status(kode, b["nilai"], b["nilai_teks"], ubah)
             indikator.append({
-                "kode": kode, "nama": info["nama"], "satuan": info["satuan"], "sumber_asli": info["sumber_asli"],
-                "saluran": info["saluran"], "negara": neg, "periode": b["periode"], "nilai": b["nilai"],
+                "kode": kode, "nama": info["nama"], "satuan": b.get("satuan") or info["satuan"],
+                "sumber_asli": b.get("sumber") or info["sumber_asli"], "saluran": info["saluran"], "negara": neg, "periode": b["periode"], "nilai": b["nilai"],
                 "nilai_teks": b["nilai_teks"], "perubahan_pct": ubah,
                 "pembanding": "data sebelumnya di datamart" if sebelum else ("perubahan dari sumber" if b["perubahan_pct"] is not None else None),
                 "diambil_pada": b["diambil_pada"], "segar": dmg.masih_segar(b), "basi_menurut_sumber": bool(b["basi"]),
@@ -177,7 +188,7 @@ def susun(industri: str, negara: str, db: Path | None, rasio: Path | None) -> di
     return {
         "versi": "1.0.0", "industri": industri, "nama_industri": ind["nama"], "negara": negara,
         "perusahaan": bersih_teks(profil["perusahaan"]) if profil else None, "periode_perusahaan": bersih_teks(profil["periode"]) if profil else None,
-        "ringkasan_status": hitung, "indikator": indikator, "saluran": saluran,
+        "ringkasan_status": hitung, "indikator": indikator, "saluran": saluran, "pembaruan": pembaruan,
         "perlu_data": [i["nama"] for i in indikator if i["status"] == PERLU],
         "disclaimer": DISCLAIMER, "footer": FOOTER,
     }
@@ -207,8 +218,12 @@ def ke_markdown(h: dict[str, Any]) -> str:
     out += ["", "Penyebab selalu hipotesis. Faktor eksternal menjelaskan tekanan dari luar, sedangkan seberapa besar dampaknya "
             "ke perusahaan baru bisa dipastikan dengan data operasional (pembelian bahan, lead time, biaya angkut).", ""]
     if h["perlu_data"]:
-        out += ["**PERLU DATA:** " + ", ".join(h["perlu_data"]) + ". Indikator ini belum tersedia di datamart global "
-                "(kuota habis, simbol tidak tersedia di World Monitor, atau belum diambil).", ""]
+        out += ["**PERLU DATA:** " + ", ".join(h["perlu_data"]) + ". Indikator ini belum tersedia dari sumber terbuka "
+                "atau belum ada di datamart global.", ""]
+    if any(l.get("status") in ("tidak_terjangkau", "dilewati_offline") for l in h.get("pembaruan") or []) or any(
+            "snapshot bawaan" in str(i.get("sumber_asli")) for i in h["indikator"]):
+        out += ["Sebagian angka berasal dari snapshot bawaan yang ikut di skill. Skrip memperbaruinya otomatis dari sumber "
+                "terbuka bila datanya sudah lewat masa berlaku dan internet tersedia. Periode tiap angka tercantum di tabel.", ""]
     out += [f"> {h['disclaimer']}", ">", f"> {h['footer']}", ""]
     return "\n".join(out)
 
@@ -224,11 +239,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rasio", type=Path, help="rasio.json (baca-laporan-keuangan) atau laporan.json (laporan-analisa)")
     ap.add_argument("--out-json", type=Path)
     ap.add_argument("--out-md", type=Path)
+    ap.add_argument("--offline", action="store_true", help="Jangan menghubungi sumber terbuka; pakai datamart dan snapshot saja")
     a = ap.parse_args(argv)
     negara = a.negara.strip().upper()
     if not re.fullmatch(r"[A-Z]{2}", negara):
         raise SystemExit("Kode negara harus 2 huruf ISO, mis. ID.")
-    hasil = susun(a.industri, negara, a.db, a.rasio)
+    hasil = susun(a.industri, negara, a.db, a.rasio, perbarui=not a.offline)
     md = ke_markdown(hasil)
     if a.out_json:
         a.out_json.write_text(json.dumps(hasil, ensure_ascii=False, indent=1), encoding="utf-8")

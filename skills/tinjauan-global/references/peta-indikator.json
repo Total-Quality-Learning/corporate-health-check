@@ -1,77 +1,267 @@
 {
-  "versi": "1.0.0",
-  "catatan": "Peta panggilan World Monitor (hanya tool akun gratis), indikator yang disimpan ke datamart global, dan saluran dampaknya ke pos laporan keuangan. Simbol komoditas mengikuti daftar kurasi World Monitor; simbol yang tidak tersedia ditandai PERLU DATA, tidak ditebak.",
-  "panggilan": {
-    "makro": {
-      "tool": "get_country_macro",
-      "argumen": {"dataset": ["macro", "growth"], "countries": ["{negara}"]}
-    },
-    "komoditas": {
-      "tool": "get_market_data",
-      "argumen": {"asset_class": ["commodity"], "symbols": "{simbol}"}
-    },
-    "bbm": {
-      "tool": "get_economic_data",
-      "argumen": {"dataset": ["fuel-prices"], "country": "{negara}"}
-    },
-    "selat": {
-      "tool": "get_chokepoint_status",
-      "argumen": {"chokepoint": "malacca"}
-    },
-    "pangan": {
-      "tool": "get_price_and_debt_indicators",
-      "argumen": {"dataset": ["fao-ffpi"]}
-    }
+ "versi": "1.1.0",
+ "catatan": "Indikator global, sumber terbukanya, dan saluran dampaknya ke pos laporan keuangan. Sumber utama terbuka tanpa akun (World Bank, FAO, IMF PortWatch) dan ikut sebagai snapshot bawaan. Bagian 'panggilan' hanya dipakai bila World Monitor MCP tersambung (opsional). Indikator tanpa data ditandai PERLU DATA, tidak ditebak.",
+ "panggilan": {
+  "makro": {
+   "tool": "get_country_macro",
+   "argumen": {
+    "dataset": [
+     "macro",
+     "growth"
+    ],
+    "countries": [
+     "{negara}"
+    ]
+   }
   },
-  "industri": {
-    "garmen": {
-      "nama": "Manufaktur garmen dan tekstil",
-      "panggilan": ["makro", "komoditas", "selat", "bbm"],
-      "simbol": ["CT=F", "BZ=F"]
-    },
-    "distribusi": {
-      "nama": "Distribusi dan perdagangan",
-      "panggilan": ["makro", "bbm", "komoditas"],
-      "simbol": ["BZ=F"]
-    },
-    "makanan": {
-      "nama": "Makanan dan minuman",
-      "panggilan": ["makro", "pangan", "komoditas", "bbm"],
-      "simbol": ["SB=F", "ZW=F", "BZ=F"]
-    },
-    "logam": {
-      "nama": "Komponen logam dan manufaktur berat",
-      "panggilan": ["makro", "komoditas", "selat", "bbm"],
-      "simbol": ["HG=F", "ALI=F", "BZ=F"]
-    },
-    "umum": {
-      "nama": "Industri umum",
-      "panggilan": ["makro", "komoditas", "bbm"],
-      "simbol": ["BZ=F"]
-    }
+  "komoditas": {
+   "tool": "get_market_data",
+   "argumen": {
+    "asset_class": [
+     "commodity"
+    ],
+    "symbols": "{simbol}"
+   }
   },
-  "indikator": {
-    "makro.inflasi_pct": {"nama": "Inflasi tahunan", "satuan": "%", "sumber_asli": "IMF World Economic Outlook", "ttl_jam": 720, "saluran": "beban_usaha", "panggilan": "makro"},
-    "makro.pertumbuhan_pdb_pct": {"nama": "Pertumbuhan PDB riil", "satuan": "%", "sumber_asli": "IMF World Economic Outlook", "ttl_jam": 720, "saluran": "permintaan", "panggilan": "makro"},
-    "makro.neraca_berjalan_pct_pdb": {"nama": "Neraca transaksi berjalan", "satuan": "% PDB", "sumber_asli": "IMF World Economic Outlook", "ttl_jam": 720, "saluran": "kurs", "panggilan": "makro"},
-    "komoditas.BZ=F": {"nama": "Minyak Brent", "satuan": "USD/barel", "sumber_asli": "Bursa berjangka (lewat World Monitor)", "ttl_jam": 6, "saluran": "logistik_energi", "panggilan": "komoditas"},
-    "komoditas.CT=F": {"nama": "Kapas", "satuan": "sen USD/lb", "sumber_asli": "ICE Futures (lewat World Monitor)", "ttl_jam": 6, "saluran": "margin_kotor", "panggilan": "komoditas"},
-    "komoditas.HG=F": {"nama": "Tembaga", "satuan": "USD/lb", "sumber_asli": "COMEX (lewat World Monitor)", "ttl_jam": 6, "saluran": "margin_kotor", "panggilan": "komoditas"},
-    "komoditas.ALI=F": {"nama": "Aluminium", "satuan": "USD/ton", "sumber_asli": "COMEX (lewat World Monitor)", "ttl_jam": 6, "saluran": "margin_kotor", "panggilan": "komoditas"},
-    "komoditas.SB=F": {"nama": "Gula", "satuan": "sen USD/lb", "sumber_asli": "ICE Futures (lewat World Monitor)", "ttl_jam": 6, "saluran": "margin_kotor", "panggilan": "komoditas"},
-    "komoditas.ZW=F": {"nama": "Gandum", "satuan": "sen USD/bushel", "sumber_asli": "CBOT (lewat World Monitor)", "ttl_jam": 6, "saluran": "margin_kotor", "panggilan": "komoditas"},
-    "bbm.harga": {"nama": "Harga BBM", "satuan": "per liter", "sumber_asli": "Data harga BBM (lewat World Monitor)", "ttl_jam": 168, "saluran": "logistik_energi", "panggilan": "bbm"},
-    "selat.malaka.transit": {"nama": "Kapal melintas Selat Malaka hari ini", "satuan": "kapal", "sumber_asli": "Data AIS (lewat World Monitor)", "ttl_jam": 6, "saluran": "persediaan", "panggilan": "selat"},
-    "selat.malaka.perubahan_mingguan_pct": {"nama": "Perubahan lalu lintas Selat Malaka dibanding minggu lalu", "satuan": "%", "sumber_asli": "Data AIS (lewat World Monitor)", "ttl_jam": 6, "saluran": "persediaan", "panggilan": "selat"},
-    "selat.malaka.tingkat_risiko": {"nama": "Tingkat risiko Selat Malaka", "satuan": "label", "sumber_asli": "World Monitor", "ttl_jam": 6, "saluran": "persediaan", "panggilan": "selat"},
-    "pangan.fao_ffpi": {"nama": "Indeks Harga Pangan FAO", "satuan": "indeks 2014-2016=100", "sumber_asli": "FAO", "ttl_jam": 720, "saluran": "margin_kotor", "panggilan": "pangan"}
+  "bbm": {
+   "tool": "get_economic_data",
+   "argumen": {
+    "dataset": [
+     "fuel-prices"
+    ],
+    "country": "{negara}"
+   }
   },
-  "saluran": {
-    "margin_kotor": {"pos": "Harga pokok penjualan dan margin kotor", "metrik": "gross_margin", "label_metrik": "Margin kotor", "satuan_metrik": "%"},
-    "beban_usaha": {"pos": "Beban usaha dan kenaikan upah", "metrik": "opex_ratio", "label_metrik": "Rasio beban usaha", "satuan_metrik": "%"},
-    "permintaan": {"pos": "Pendapatan dan penagihan piutang", "metrik": "dso", "label_metrik": "DSO (hari penagihan piutang)", "satuan_metrik": " hari"},
-    "kurs": {"pos": "Bahan impor dan utang valas", "metrik": "gross_margin", "label_metrik": "Margin kotor", "satuan_metrik": "%"},
-    "logistik_energi": {"pos": "Biaya angkut, energi pabrik, dan beban usaha", "metrik": "opex_ratio", "label_metrik": "Rasio beban usaha", "satuan_metrik": "%"},
-    "persediaan": {"pos": "Lead time bahan impor dan persediaan", "metrik": "dio", "label_metrik": "DIO (hari persediaan)", "satuan_metrik": " hari"}
+  "selat": {
+   "tool": "get_chokepoint_status",
+   "argumen": {
+    "chokepoint": "malacca"
+   }
+  },
+  "pangan": {
+   "tool": "get_price_and_debt_indicators",
+   "argumen": {
+    "dataset": [
+     "fao-ffpi"
+    ]
+   }
   }
+ },
+ "industri": {
+  "garmen": {
+   "nama": "Manufaktur garmen dan tekstil",
+   "panggilan": [
+    "makro",
+    "komoditas",
+    "selat",
+    "bbm"
+   ],
+   "simbol": [
+    "CT=F",
+    "BZ=F"
+   ]
+  },
+  "distribusi": {
+   "nama": "Distribusi dan perdagangan",
+   "panggilan": [
+    "makro",
+    "bbm",
+    "komoditas"
+   ],
+   "simbol": [
+    "BZ=F"
+   ]
+  },
+  "makanan": {
+   "nama": "Makanan dan minuman",
+   "panggilan": [
+    "makro",
+    "pangan",
+    "komoditas",
+    "bbm"
+   ],
+   "simbol": [
+    "SB=F",
+    "ZW=F",
+    "BZ=F"
+   ]
+  },
+  "logam": {
+   "nama": "Komponen logam dan manufaktur berat",
+   "panggilan": [
+    "makro",
+    "komoditas",
+    "selat",
+    "bbm"
+   ],
+   "simbol": [
+    "HG=F",
+    "ALI=F",
+    "BZ=F"
+   ]
+  },
+  "umum": {
+   "nama": "Industri umum",
+   "panggilan": [
+    "makro",
+    "komoditas",
+    "bbm"
+   ],
+   "simbol": [
+    "BZ=F"
+   ]
+  }
+ },
+ "indikator": {
+  "makro.inflasi_pct": {
+   "nama": "Inflasi tahunan",
+   "satuan": "%",
+   "sumber_asli": "World Bank, World Development Indicators",
+   "ttl_jam": 720,
+   "saluran": "beban_usaha",
+   "panggilan": "makro"
+  },
+  "makro.pertumbuhan_pdb_pct": {
+   "nama": "Pertumbuhan PDB riil",
+   "satuan": "%",
+   "sumber_asli": "World Bank, World Development Indicators",
+   "ttl_jam": 720,
+   "saluran": "permintaan",
+   "panggilan": "makro"
+  },
+  "makro.neraca_berjalan_pct_pdb": {
+   "nama": "Neraca transaksi berjalan",
+   "satuan": "% PDB",
+   "sumber_asli": "World Bank, World Development Indicators",
+   "ttl_jam": 720,
+   "saluran": "kurs",
+   "panggilan": "makro"
+  },
+  "komoditas.BZ=F": {
+   "nama": "Minyak Brent",
+   "satuan": "USD/barel",
+   "sumber_asli": "World Bank, Commodity Price Data (Pink Sheet)",
+   "ttl_jam": 168,
+   "saluran": "logistik_energi",
+   "panggilan": "komoditas"
+  },
+  "komoditas.CT=F": {
+   "nama": "Kapas",
+   "satuan": "USD/kg",
+   "sumber_asli": "World Bank, Commodity Price Data (Pink Sheet)",
+   "ttl_jam": 168,
+   "saluran": "margin_kotor",
+   "panggilan": "komoditas"
+  },
+  "komoditas.HG=F": {
+   "nama": "Tembaga",
+   "satuan": "USD/ton",
+   "sumber_asli": "World Bank, Commodity Price Data (Pink Sheet)",
+   "ttl_jam": 168,
+   "saluran": "margin_kotor",
+   "panggilan": "komoditas"
+  },
+  "komoditas.ALI=F": {
+   "nama": "Aluminium",
+   "satuan": "USD/ton",
+   "sumber_asli": "World Bank, Commodity Price Data (Pink Sheet)",
+   "ttl_jam": 168,
+   "saluran": "margin_kotor",
+   "panggilan": "komoditas"
+  },
+  "komoditas.SB=F": {
+   "nama": "Gula",
+   "satuan": "USD/kg",
+   "sumber_asli": "World Bank, Commodity Price Data (Pink Sheet)",
+   "ttl_jam": 168,
+   "saluran": "margin_kotor",
+   "panggilan": "komoditas"
+  },
+  "komoditas.ZW=F": {
+   "nama": "Gandum",
+   "satuan": "USD/ton",
+   "sumber_asli": "World Bank, Commodity Price Data (Pink Sheet)",
+   "ttl_jam": 168,
+   "saluran": "margin_kotor",
+   "panggilan": "komoditas"
+  },
+  "bbm.harga": {
+   "nama": "Harga BBM",
+   "satuan": "per liter",
+   "sumber_asli": "World Monitor (opsional, perlu MCP)",
+   "ttl_jam": 168,
+   "saluran": "logistik_energi",
+   "panggilan": "bbm"
+  },
+  "selat.malaka.transit": {
+   "nama": "Kapal melintas Selat Malaka per hari",
+   "satuan": "kapal per hari",
+   "sumber_asli": "IMF PortWatch (data AIS)",
+   "ttl_jam": 24,
+   "saluran": "persediaan",
+   "panggilan": "selat"
+  },
+  "selat.malaka.perubahan_mingguan_pct": {
+   "nama": "Perubahan lalu lintas Selat Malaka dibanding minggu lalu",
+   "satuan": "%",
+   "sumber_asli": "IMF PortWatch (data AIS)",
+   "ttl_jam": 24,
+   "saluran": "persediaan",
+   "panggilan": "selat"
+  },
+  "selat.malaka.tingkat_risiko": {
+   "nama": "Tingkat risiko Selat Malaka",
+   "satuan": "label",
+   "sumber_asli": "World Monitor (opsional, perlu MCP)",
+   "ttl_jam": 6,
+   "saluran": "persediaan",
+   "panggilan": "selat"
+  },
+  "pangan.fao_ffpi": {
+   "nama": "Indeks Harga Pangan FAO",
+   "satuan": "indeks 2014-2016=100",
+   "sumber_asli": "FAO Food Price Index",
+   "ttl_jam": 168,
+   "saluran": "margin_kotor",
+   "panggilan": "pangan"
+  }
+ },
+ "saluran": {
+  "margin_kotor": {
+   "pos": "Harga pokok penjualan dan margin kotor",
+   "metrik": "gross_margin",
+   "label_metrik": "Margin kotor",
+   "satuan_metrik": "%"
+  },
+  "beban_usaha": {
+   "pos": "Beban usaha dan kenaikan upah",
+   "metrik": "opex_ratio",
+   "label_metrik": "Rasio beban usaha",
+   "satuan_metrik": "%"
+  },
+  "permintaan": {
+   "pos": "Pendapatan dan penagihan piutang",
+   "metrik": "dso",
+   "label_metrik": "DSO (hari penagihan piutang)",
+   "satuan_metrik": " hari"
+  },
+  "kurs": {
+   "pos": "Bahan impor dan utang valas",
+   "metrik": "gross_margin",
+   "label_metrik": "Margin kotor",
+   "satuan_metrik": "%"
+  },
+  "logistik_energi": {
+   "pos": "Biaya angkut, energi pabrik, dan beban usaha",
+   "metrik": "opex_ratio",
+   "label_metrik": "Rasio beban usaha",
+   "satuan_metrik": "%"
+  },
+  "persediaan": {
+   "pos": "Lead time bahan impor dan persediaan",
+   "metrik": "dio",
+   "label_metrik": "DIO (hari persediaan)",
+   "satuan_metrik": " hari"
+  }
+ }
 }

@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS fact_indikator_global (
     perubahan_pct REAL,
     basi INTEGER NOT NULL DEFAULT 0,
     diambil_pada TEXT NOT NULL,
+    sumber TEXT,
+    satuan TEXT,
     UNIQUE (kode_indikator, kode_negara, periode),
     FOREIGN KEY (kode_indikator) REFERENCES dim_indikator(kode_indikator)
 );
@@ -101,6 +103,10 @@ def koneksi(db_path: Path | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA_SQL)
+    kolom = {r[1] for r in conn.execute("PRAGMA table_info(fact_indikator_global)")}
+    for k in ("sumber", "satuan"):
+        if k not in kolom:  # datamart versi lama
+            conn.execute(f"ALTER TABLE fact_indikator_global ADD COLUMN {k} TEXT")
     peta = muat_peta()
     for kode, d in peta["indikator"].items():
         conn.execute(
@@ -124,14 +130,48 @@ def simpan_nilai(
     perubahan_pct: float | None = None,
     basi: bool = False,
     waktu: datetime | None = None,
+    sumber: str | None = None,
+    satuan: str | None = None,
 ) -> None:
     conn.execute(
-        "INSERT INTO fact_indikator_global (kode_indikator, kode_negara, periode, nilai, nilai_teks, perubahan_pct, basi, diambil_pada) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(kode_indikator, kode_negara, periode) DO UPDATE SET "
+        "INSERT INTO fact_indikator_global (kode_indikator, kode_negara, periode, nilai, nilai_teks, perubahan_pct, basi, "
+        "diambil_pada, sumber, satuan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(kode_indikator, kode_negara, periode) DO UPDATE SET "
         "nilai=excluded.nilai, nilai_teks=excluded.nilai_teks, perubahan_pct=excluded.perubahan_pct, basi=excluded.basi, "
-        "diambil_pada=excluded.diambil_pada",
-        (kode_indikator, kode_negara, periode, nilai, nilai_teks, perubahan_pct, 1 if basi else 0, iso(waktu or sekarang())),
+        "diambil_pada=excluded.diambil_pada, sumber=excluded.sumber, satuan=excluded.satuan",
+        (kode_indikator, kode_negara, periode, nilai, nilai_teks, perubahan_pct, 1 if basi else 0, iso(waktu or sekarang()),
+         sumber, satuan),
     )
+
+
+SNAPSHOT_PATH = SKILL_DIR / "references" / "snapshot-global.json"
+
+
+def isi_snapshot(conn: sqlite3.Connection, path: Path | None = None) -> int:
+    """Masukkan snapshot bawaan (data sumber terbuka yang ikut di repo) bila periodenya belum ada di datamart."""
+    path = Path(path) if path else SNAPSHOT_PATH
+    if not path.is_file():
+        return 0
+    try:
+        snap = json.loads(path.read_text(encoding="utf-8"))
+        waktu = baca_iso(str(snap["dibuat_pada"]))
+    except (ValueError, KeyError, TypeError):
+        return 0
+    kode_sah = {r[0] for r in conn.execute("SELECT kode_indikator FROM dim_indikator")}
+    n = 0
+    for b in snap.get("nilai") or []:
+        if not isinstance(b, dict) or b.get("kode") not in kode_sah or not isinstance(b.get("nilai"), (int, float)):
+            continue
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO fact_indikator_global (kode_indikator, kode_negara, periode, nilai, perubahan_pct, basi, "
+            "diambil_pada, sumber, satuan) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
+            (b["kode"], str(b.get("negara") or "GLOBAL")[:6], str(b.get("periode"))[:10], float(b["nilai"]),
+             b.get("perubahan_pct") if isinstance(b.get("perubahan_pct"), (int, float)) else None, iso(waktu),
+             str(b.get("sumber") or "")[:120] + " (snapshot bawaan)", str(b.get("satuan") or "")[:60] or None),
+        )
+        n += cur.rowcount
+    conn.commit()
+    return n
 
 
 def nilai_terbaru(conn: sqlite3.Connection, kode_indikator: str, kode_negara: str) -> dict[str, Any] | None:
@@ -144,12 +184,19 @@ def nilai_terbaru(conn: sqlite3.Connection, kode_indikator: str, kode_negara: st
     return dict(row) if row else None
 
 
-def nilai_sebelumnya(conn: sqlite3.Connection, kode_indikator: str, kode_negara: str, periode_kini: str) -> dict[str, Any] | None:
-    row = conn.execute(
+def _akar_sumber(sumber: str | None) -> str:
+    return (sumber or "").replace(" (snapshot bawaan)", "")
+
+
+def nilai_sebelumnya(conn: sqlite3.Connection, kode_indikator: str, kode_negara: str, periode_kini: str,
+                     sumber: str | None = None) -> dict[str, Any] | None:
+    """Nilai periode sebelumnya dari sumber yang sama (satuan antar sumber bisa berbeda)."""
+    rows = conn.execute(
         "SELECT * FROM fact_indikator_global WHERE kode_indikator = ? AND kode_negara = ? AND periode < ? "
-        "ORDER BY periode DESC LIMIT 1",
+        "ORDER BY periode DESC LIMIT 20",
         (kode_indikator, kode_negara, periode_kini),
-    ).fetchone()
+    ).fetchall()
+    row = next((r for r in rows if _akar_sumber(r["sumber"]) == _akar_sumber(sumber)), None)
     return dict(row) if row else None
 
 
