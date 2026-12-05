@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 # Skrip/referensi bersama yang ikut disalin ke zip skill lain (skill harus mandiri setelah diunggah).
 BAWA = {
-    "uji-ketahanan-kas": ("laporan-analisa/scripts/analisa.py", "laporan-analisa/scripts/baca_paket.py"),
+    "uji-ketahanan-kas": ("laporan-analisa/scripts/analisa.py", "laporan-analisa/scripts/baca_paket.py",
+                          "laporan-analisa/scripts/analisa_hpp.py"),
     "laporan-analisa": (
         "benchmark-gaji-industri/references/seed-datamart-gaji.json",
         "data-emiten/references/snapshot-emiten-idx.json",

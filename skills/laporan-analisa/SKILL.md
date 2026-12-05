@@ -38,7 +38,8 @@ Pilih 1 atau 2?
      `python tools/konversi_data.py <file.csv|file.xlsx> --jenis bulanan --out paket.xlsx`
      (tambah `--tulis-pemetaan pemetaan.json` bila ada akun yang perlu dipetakan manual).
    - Wajib: sheet `Info`, `LabaRugi`, `Neraca`, `ArusKas`, minimal 13 bulan (disarankan ≥ 22 bulan).
-   - Opsional: `Target` (anggaran/RKAP), `Ambang_KPI` (kebijakan perusahaan), dan 6 tabel data operasional.
+   - Opsional: `Target` (anggaran/RKAP), `Ambang_KPI` (kebijakan perusahaan), dan 9 tabel data operasional (termasuk
+     `Pembelian_Impor`, `Penjualan_Item`, `Produksi_Batch` untuk analisa HPP per item, reject, dan sensitivitas impor).
    - Contoh fiktif: `sample-data/<case>/Data-Keuangan-Bulanan.xlsx` (garmen, distribusi FMCG, makanan-minuman,
      komponen logam).
    - Jika pengguna hanya punya LK tahunan, arahkan ke skill **baca-laporan-keuangan** + **board-brief**.

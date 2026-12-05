@@ -7,7 +7,8 @@ Pemakaian mandiri (cek isi paket):
 
 Sheet wajib  : Info, LabaRugi, Neraca, ArusKas
 Sheet opsional: Target, Ambang_KPI, Piutang_Pelanggan, Penjualan_Produk, Pemasok,
-                Persediaan_Rincian, Operasional, Produksi_Lini
+                Persediaan_Rincian, Operasional, Produksi_Lini, Pembelian_Impor,
+                Penjualan_Item, Produksi_Batch
 Dependensi: openpyxl (untuk Excel).
 """
 from __future__ import annotations
@@ -25,6 +26,9 @@ TABEL_OPS = {
     "Pemasok": "pemasok",
     "Persediaan_Rincian": "persediaan_rincian",
     "Produksi_Lini": "produksi_lini",
+    "Pembelian_Impor": "pembelian_impor",
+    "Penjualan_Item": "penjualan_item",
+    "Produksi_Batch": "produksi_batch",
 }
 
 
@@ -145,7 +149,9 @@ def baca_excel(path: Path) -> dict:
                 else:
                     row[k] = v if v is None else str(v).strip()
                     if row[k] is not None and k not in ("pelanggan", "wilayah", "terafiliasi", "catatan", "produk",
-                                                         "satuan", "pemasok", "kategori", "item", "jenis", "lini"):
+                                                         "satuan", "pemasok", "kategori", "item", "jenis", "lini",
+                                                         "bahan", "negara", "mata_uang", "sku", "kelompok", "no_batch",
+                                                         "dasar_harga_modal", "penyebab_reject"):
                         x = angka(row[k])
                         row[k] = x if x is not None else row[k]
             data.append(row)

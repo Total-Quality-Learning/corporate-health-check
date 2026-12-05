@@ -140,6 +140,25 @@ TABEL_OPS = {
         ("lini", "Lini / gudang"), ("rencana", "Rencana output"), ("realisasi", "Realisasi output"),
         ("satuan", "Satuan"), ("wip", "WIP / stok"), ("reject_pct", "Reject / retur (%)"),
         ("utilisasi_pct", "Utilisasi (%)"), ("catatan", "Catatan")]),
+    "pembelian_impor": ("Pembelian_Impor", [
+        ("periode", "Periode (YYYY-MM)"), ("bahan", "Bahan impor"), ("pemasok", "Pemasok"), ("negara", "Negara asal"),
+        ("mata_uang", "Mata uang (USD, CNY, dll.)"), ("qty", "Kuantitas"), ("satuan", "Satuan"),
+        ("harga_valas", "Harga per satuan (valas)"), ("kurs", "Kurs (Rp per 1 valas)"),
+        ("nilai_rp", "Nilai barang dalam Rupiah"), ("biaya_impor_pct", "Bea masuk, freight & clearance (% nilai barang)"),
+        ("nilai_landed", "Nilai sampai gudang"), ("catatan", "Catatan")]),
+    "penjualan_item": ("Penjualan_Item", [
+        ("periode", "Periode (YYYY-MM)"), ("sku", "Kode item / SKU"), ("item", "Nama item"), ("kelompok", "Kelompok produk"),
+        ("qty_terjual", "Qty terjual"), ("satuan", "Satuan"), ("harga_jual_unit", "Harga jual rata-rata per unit (Rp)"),
+        ("pendapatan", "Pendapatan neto"), ("harga_modal_unit", "Harga modal per unit (Rp)"), ("hpp", "HPP (harga modal x qty)"),
+        ("reject_pct", "Reject / susut (%)"), ("dasar_harga_modal", "Dasar harga modal")]),
+    "produksi_batch": ("Produksi_Batch", [
+        ("periode", "Periode (YYYY-MM)"), ("no_batch", "No. batch / job order"), ("sku", "Kode item / SKU"),
+        ("item", "Nama item"), ("lini", "Lini"), ("qty_rencana", "Qty rencana (order)"),
+        ("qty_output", "Qty keluar lini (baik + reject)"), ("qty_reject", "Qty reject"), ("qty_baik", "Qty baik"),
+        ("satuan", "Satuan"), ("reject_standar_pct", "Reject standar (%)"), ("bahan_diambil", "Nilai bahan diambil dari gudang"),
+        ("bahan_standar", "Nilai bahan menurut standar (BOM)"), ("biaya_konversi", "Upah langsung & overhead"),
+        ("biaya_total", "Total biaya batch"), ("harga_modal_unit", "Harga modal per unit baik (Rp)"),
+        ("penyebab_reject", "Penyebab reject utama")]),
 }
 SHEET_OPS_BULANAN = "Operasional"
 
@@ -238,7 +257,8 @@ def tulis_paket_excel(path: Path, paket: dict | None, sertakan_operasional: bool
         "3. Semua beban, belanja modal, cicilan, dividen, cadangan & akumulasi penyusutan diisi angka POSITIF.",
         "4. Sheet Target & Ambang_KPI opsional. Tanpa Target, laporan menandai 'PERLU DATA' pada pembanding target.",
         "5. Sheet data operasional (Piutang_Pelanggan, Penjualan_Produk, Pemasok, Persediaan_Rincian, Operasional,",
-        "   Produksi_Lini) OPSIONAL. Tanpa sheet ini, bagian terkait laporan ditandai 'PERLU DATA'.",
+        "   Produksi_Lini, Pembelian_Impor, Penjualan_Item, Produksi_Batch) OPSIONAL. Tanpa sheet ini, bagian terkait",
+        "   laporan ditandai 'PERLU DATA'. Harga per unit (kolom bertanda Rp) diisi dalam Rupiah penuh.",
         "6. Data rahasia? Samarkan dulu: python scripts/samarkan_paket.py file.xlsx --out file-samaran.xlsx",
     ]
     for i, t in enumerate(petunjuk, start=10):
@@ -303,7 +323,8 @@ def tulis_paket_excel(path: Path, paket: dict | None, sertakan_operasional: bool
             for row in rows or []:
                 ws.append([row.get(k) for k, _ in kolom])
             for j, (k, _) in enumerate(kolom, start=1):
-                ws.column_dimensions[get_column_letter(j)].width = 34 if k in ("catatan", "pelanggan", "item", "produk", "pemasok") else 14
+                ws.column_dimensions[get_column_letter(j)].width = 34 if k in ("catatan", "pelanggan", "item", "produk", "pemasok", "bahan", "penyebab_reject") else (
+                    22 if k in ("kelompok", "lini", "dasar_harga_modal", "no_batch") else 14)
             ws.freeze_panes = "A3"
         ops = (paket or {}).get("operasional")
         if paket is None or ops:

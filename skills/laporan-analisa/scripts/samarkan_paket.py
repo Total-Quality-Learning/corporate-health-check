@@ -24,8 +24,14 @@ UANG_KOLOM = {
     "Penjualan_Produk": ["pendapatan", "hpp"],
     "Pemasok": ["pembelian_ytd"],
     "Persediaan_Rincian": ["nilai", "umur_0_30", "umur_31_90", "umur_91_180", "umur_180_plus"],
+    # harga valas ikut dikali agar nilai = qty x harga valas x kurs tetap konsisten; kurs tidak diubah
+    "Pembelian_Impor": ["harga_valas", "nilai_rp", "nilai_landed"],
+    "Penjualan_Item": ["harga_jual_unit", "pendapatan", "harga_modal_unit", "hpp"],
+    "Produksi_Batch": ["bahan_diambil", "bahan_standar", "biaya_konversi", "biaya_total", "harga_modal_unit"],
 }
-NAMA_KOLOM = {"Piutang_Pelanggan": ("pelanggan", "Pelanggan"), "Pemasok": ("pemasok", "Pemasok")}
+PRESISI_TINGGI = ("Pembelian_Impor", "Penjualan_Item", "Produksi_Batch")  # harga per unit & valas bisa kecil
+NAMA_KOLOM = {"Piutang_Pelanggan": ("pelanggan", "Pelanggan"), "Pemasok": ("pemasok", "Pemasok"),
+              "Pembelian_Impor": ("pemasok", "Pemasok")}
 
 
 def main(argv=None) -> int:
@@ -46,9 +52,9 @@ def main(argv=None) -> int:
     rng = random.SystemRandom()
     f = a.faktor if a.faktor else rng.choice([rng.uniform(0.2, 0.9), rng.uniform(1.1, 5.0)])
 
-    def kali(c):
+    def kali(c, desimal=2):
         if isinstance(c.value, (int, float)) and not isinstance(c.value, bool):
-            c.value = round(c.value * f, 2)
+            c.value = round(c.value * f, desimal)
 
     info = wb["Info"]
     for row in info.iter_rows(min_row=2):
@@ -79,11 +85,13 @@ def main(argv=None) -> int:
         idx = [i for i, h in enumerate(head) if h in kolom]
         nk = NAMA_KOLOM.get(nama)
         ni = head.index(nk[0]) if nk and nk[0] in head else None
+        kode = {}  # nama yang sama mendapat kode yang sama (mis. pemasok impor yang muncul tiap bulan)
         for n, row in enumerate(ws.iter_rows(min_row=3), start=1):
             for i in idx:
-                kali(row[i])
+                kali(row[i], 6 if nama in PRESISI_TINGGI else 2)
             if ni is not None and row[ni].value:
-                row[ni].value = f"{nk[1]} {n:02d}"
+                kode.setdefault(row[ni].value, f"{nk[1]} {len(kode) + 1:02d}")
+                row[ni].value = kode[row[ni].value]
             for c in row:
                 if head[c.column - 1] == "catatan":
                     c.value = None
